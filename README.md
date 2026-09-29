@@ -20,7 +20,7 @@
 - **CUDA**：12.8 / 12.9(驱动要求更高，对老显卡不友好）
 - **Python**：3.12
 - **操作系统**：Windows / Linux
-- **PyTorch**：2.7.1（支持RTX 50系）
+- **PyTorch**：2.7.x（支持 RTX 50 系；扩展 wheel 按对应的 PyTorch/CUDA 版本选择）
 - **显卡**：1065 ~ 5090 消费级显卡  
   - 计算能力：7.5 / 8.6 / 8.9 / 12.0  
   - [Nvidia显卡计算能力查询](https://developer.nvidia.com/cuda-gpus)
@@ -84,9 +84,12 @@ pip install https://github.com/SindreYang/sindre_ext/releases/download/1.0.0/poi
 pip install https://github.com/SindreYang/sindre_ext/releases/download/1.0.0/pointgroup_ops-0.0.0-cp312-cp312-win_amd64.whl
 pip install https://github.com/SindreYang/sindre_ext/releases/download/1.0.0/pointnet2_ops-3.0.0-cp312-cp312-win_amd64.whl
 
-# 稀疏卷积
+# 稀疏卷积（CUDA 12.8，推荐配套安装）
+pip install https://github.com/SindreYang/sindre_ext/releases/download/1.0.0/cumm_cu128-0.9.1-cp312-cp312-win_amd64.whl
+pip install https://github.com/SindreYang/sindre_ext/releases/download/1.0.0/spconv_cu128-2.4.1-cp312-cp312-win_amd64.whl
+
+# 旧版 spconv 2.3.8（仅在项目需要旧版本时使用）
 pip install https://github.com/SindreYang/sindre_ext/releases/download/1.0.0/spconv-2.3.8-cp312-cp312-win_amd64.whl
-注: 如果出现架构错误警告, 则pip install cumm-cu128 https://github.com/SindreYang/sindre_ext/releases/download/1.0.1/spconv-2.3.8-cp312-cp312-win_amd64.whl
 
 # 医学影像
 pip install https://github.com/SindreYang/sindre_ext/releases/download/1.0.0/monai-1.5.0+0.gd388d1c6.dirty-py3-none-any.whl
@@ -94,6 +97,7 @@ pip install https://github.com/SindreYang/sindre_ext/releases/download/1.0.0/mon
 # 网格处理
 pip install https://github.com/SindreYang/sindre_ext/releases/download/1.0.0/libmesh-0.0.0-cp312-cp312-win_amd64.whl
 pip install https://github.com/SindreYang/sindre_ext/releases/download/1.0.0/libvoxelize-0.0.0-cp312-cp312-win_amd64.whl
+pip install https://github.com/SindreYang/sindre_ext/releases/download/1.0.0/libigl-2.6.1-cp312-abi3-win_amd64.whl
 
 # 其他工具
 pip install https://github.com/SindreYang/sindre_ext/releases/download/1.0.0/clip-1.0-py3-none-any.whl
@@ -123,7 +127,11 @@ pip install https://github.com/SindreYang/sindre_ext/releases/download/1.0.0/poi
 pip install https://github.com/SindreYang/sindre_ext/releases/download/1.0.0/pointgroup_ops-0.0.0-cp312-cp312-linux_x86_64.whl
 pip install https://github.com/SindreYang/sindre_ext/releases/download/1.0.0/pointnet2_ops-3.0.0-cp312-cp312-linux_x86_64.whl
 
-# 稀疏卷积
+# 稀疏卷积（CUDA 12.8，推荐配套安装）
+pip install https://github.com/SindreYang/sindre_ext/releases/download/1.0.0/cumm_cu128-0.9.1-cp312-cp312-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl
+pip install https://github.com/SindreYang/sindre_ext/releases/download/1.0.0/spconv_cu128-2.4.1-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl
+
+# 旧版 CUDA 12.6 / spconv 2.3.8（仅在项目需要旧版本时使用）
 pip install https://github.com/SindreYang/sindre_ext/releases/download/1.0.0/spconv_cu126-2.3.8-cp312-cp312-manylinux_2_28_x86_64.whl
 
 # 医学影像
@@ -140,7 +148,13 @@ pip install https://github.com/SindreYang/sindre_ext/releases/download/1.0.0/kiu
 pip install https://github.com/SindreYang/sindre_ext/releases/download/1.0.0/simple_knn-0.0.0-cp312-cp312-linux_x86_64.whl
 pip install https://github.com/SindreYang/sindre_ext/releases/download/1.0.0/vox2seq-0.0.0-cp312-cp312-linux_x86_64.whl
 pip install https://github.com/SindreYang/sindre_ext/releases/download/1.0.0/mesh_inpaint_processor-1.0.0-cp312-cp312-linux_x86_64.whl
+
+# 新增 3D 工具
+pip install https://github.com/SindreYang/sindre_ext/releases/download/1.0.0/o_voxel-0.0.1-cp312-cp312-linux_x86_64.whl
+pip install https://github.com/SindreYang/sindre_ext/releases/download/1.0.0/trellis2_runtime-0.0.0-py3-none-any.whl
 ```
+
+Windows 还提供 `libigl` wheel；Linux 当前提供 `o_voxel` 和 `trellis2_runtime` wheel。不同系统和 CUDA/PyTorch 组合的可用 wheel 不完全相同，请先在 [Release 1.0.0](https://github.com/SindreYang/sindre_ext/releases/tag/1.0.0) 核对资产文件名。模型文件单独发布在 [Release 1.0.2](https://github.com/SindreYang/sindre_ext/releases/tag/1.0.2)，其中包含 `transnetv2.pth`。
 
 ---
 
