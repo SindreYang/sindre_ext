@@ -12,7 +12,7 @@ echo "GPU:"
 nvidia-smi
 df -h "$project"
 free -h
-candidates=("$project/.venv/bin/python")
+candidates=("$project/.venv/bin/python" "$project/.build-env/cu128/bin/python")
 for conda in "$(command -v conda || true)" "$HOME/miniconda3/bin/conda" "$HOME/anaconda3/bin/conda" "$HOME/miniforge3/bin/conda" "$HOME/mambaforge/bin/conda" /opt/conda/bin/conda; do
   if [[ -n "$conda" && -x "$conda" ]]; then
     while IFS= read -r prefix; do candidates+=("$prefix/bin/python"); done < <("$conda" env list --json | python3 -c 'import json,sys;print("\n".join(json.load(sys.stdin)["envs"]))')
@@ -29,16 +29,42 @@ for candidate in "${candidates[@]}"; do
     break
   fi
 done
-[[ -n "$py" ]] || { echo "::error::没有找到 Python 3.12 + Torch 2.7.1 CUDA 12.8 GPU 环境；未修改任何环境"; exit 1; }
-prefix="$(dirname "$(dirname "$py")")"
-export PATH="$(dirname "$py"):$PATH"
-for candidate in "${CUDA_HOME:-}" "$prefix" /usr/local/cuda-12.8 /usr/local/cuda; do
-  if [[ -n "$candidate" && -x "$candidate/bin/nvcc" ]] && "$candidate/bin/nvcc" --version | grep -q 'release 12.8'; then
-    export CUDA_HOME="$candidate"
-    break
+# 机器没有匹配的 Torch 时，创建项目专用环境，不修改现有 Conda 环境。
+managed="$project/.build-env/cu128"
+conda_bin="$(command -v conda || true)"
+if [[ ! -x "$conda_bin" ]]; then conda_bin=/opt/miniforge3/bin/conda; fi
+find_toolkit() {
+  local candidate
+  for candidate in "${CUDA_HOME:-}" "$1" /usr/local/cuda-12.8 /usr/local/cuda; do
+    if [[ -n "$candidate" && -x "$candidate/bin/nvcc" ]] && "$candidate/bin/nvcc" --version | grep -q 'release 12.8'; then
+      export CUDA_HOME="$candidate"
+      return 0
+    fi
+  done
+  return 1
+}
+if [[ -z "$py" ]]; then
+  [[ -x "$conda_bin" ]] || { echo "::error::未找到 Conda"; exit 1; }
+  if [[ ! -x "$managed/bin/python" ]]; then
+    "$conda_bin" create --yes --prefix "$managed" -c conda-forge python=3.12 pip
   fi
-done
-test -x "${CUDA_HOME:-/nonexistent}/bin/nvcc" && "$CUDA_HOME/bin/nvcc" --version | grep -q 'release 12.8' || { echo "::error::CUDA Toolkit 12.8 nvcc 不可用"; exit 1; }
+  py="$managed/bin/python"
+  "$py" -m pip install --disable-pip-version-check torch==2.7.1 --index-url https://download.pytorch.org/whl/cu128
+fi
+prefix="$(dirname "$(dirname "$py")")"
+if ! find_toolkit "$prefix"; then
+  [[ -x "$conda_bin" ]] || { echo "::error::CUDA Toolkit 12.8 缺失且 Conda 不可用"; exit 1; }
+  # 即使已有匹配 Torch，也只将 Toolkit 安装到专用前缀。
+  if [[ ! -x "$managed/bin/python" ]]; then
+    "$conda_bin" create --yes --prefix "$managed" -c conda-forge python=3.12 pip
+  fi
+  "$conda_bin" install --yes --prefix "$managed" -c nvidia/label/cuda-12.8.1 -c conda-forge 'cuda-toolkit=12.8'
+  find_toolkit "$managed" || { echo "::error::专用 CUDA Toolkit 安装后 nvcc 仍不可用"; exit 1; }
+fi
+"$py" -c 'import sys, torch; assert sys.version_info[:2]==(3,12); assert torch.__version__.split("+")[0]=="2.7.1" and torch.version.cuda=="12.8" and torch.cuda.is_available()'
+# 本轮只使用一张显卡进行测试，优先 L40S（GPU 0）。
+export CUDA_VISIBLE_DEVICES="${CUDA_VISIBLE_DEVICES:-0}"
+export PATH="$(dirname "$py"):$PATH"
 export PATH="$CUDA_HOME/bin:$PATH"
 export TORCH_CUDA_ARCH_LIST="$("$py" -c 'import torch; a,b=torch.cuda.get_device_capability(); print(f"{a}.{b}")')"
 echo "Python=$py CUDA_HOME=$CUDA_HOME ARCH=$TORCH_CUDA_ARCH_LIST"
