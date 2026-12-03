@@ -54,6 +54,14 @@ def build_component(component, scratch, dependency_path):
     env = os.environ.copy()
     env.update(component.get("env", {}))
     env["PYTHONPATH"] = os.pathsep.join(filter(None, [str(dependency_path), env.get("PYTHONPATH")]))
+    if name == "diff_gaussian_rasterization":
+        header = src / "cuda_rasterizer" / "rasterizer_impl.h"
+        original = header.read_text(encoding="utf-8")
+        anchor = "#include <iostream>\n#include <vector>\n"
+        if "#include <cstdint>" not in original or "#include <stdint.h>" not in original:
+            if anchor not in original:
+                raise RuntimeError("diff Gaussian rasterizer header changed; recheck integer type includes")
+            header.write_text(original.replace(anchor, anchor + "#include <cstdint>\n#include <stdint.h>\n", 1), encoding="utf-8")
     if name == "pointnet2_ops":
         setup_file = src / "setup.py"
         text = setup_file.read_text(encoding="utf-8")
@@ -259,12 +267,11 @@ def main():
         import torch
         import sysconfig
         from importlib.metadata import distributions
-        revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
         dirty = subprocess.check_output(["git", "status", "--porcelain", "--untracked-files=no"], cwd=ROOT, text=True)
         if dirty.strip():
             raise RuntimeError("使用缓存必须从干净 Git checkout 构建")
         packages = sorted((dist.metadata["Name"], dist.version) for dist in distributions() if dist.metadata["Name"])
-        fingerprint = {"revision": revision, "python": sys.version, "platform": platform.platform(),
+        fingerprint = {"python": sys.version, "platform": platform.platform(),
                        "torch": str(torch.__version__), "cuda": torch.version.cuda,
                        "abi": torch.compiled_with_cxx11_abi(), "soabi": sysconfig.get_config_var("SOABI"),
                        "arch": os.environ.get("TORCH_CUDA_ARCH_LIST"), "packages": packages,
@@ -281,8 +288,51 @@ def main():
         temp.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
         temp.replace(output / "build-report.json")
 
-    def cached(name, builder):
-        """仅复用同提交同环境且摘要一致的本地构建产物。"""
+    legacy_cache_dirs = []
+    if cache is not None:
+        # 迁移此前按 Git commit 分桶的缓存；只有环境指纹完全一致才复用。
+        for candidate in args.cache_dir.resolve().iterdir():
+            env_file = candidate / "environment.json"
+            if not candidate.is_dir() or candidate == cache or not env_file.is_file():
+                continue
+            try:
+                old_fingerprint = json.loads(env_file.read_text(encoding="utf-8"))
+                old_fingerprint.pop("revision", None)
+                if old_fingerprint == fingerprint:
+                    legacy_cache_dirs.append(candidate)
+            except (OSError, ValueError):
+                continue
+
+    def tree_digest(paths):
+        """对本地源码树生成稳定摘要，供跨提交复用未变化的组件 wheel。"""
+        import hashlib
+        digest = hashlib.sha256()
+        for root in paths:
+            root = Path(root)
+            if not root.exists():
+                continue
+            files = [root] if root.is_file() else sorted(p for p in root.rglob("*")
+                     if p.is_file() and ".git" not in p.parts and "__pycache__" not in p.parts)
+            for path in files:
+                rel = path.relative_to(ROOT).as_posix() if path.is_relative_to(ROOT) else path.name
+                digest.update(rel.encode("utf-8") + b"\\0")
+                with path.open("rb") as stream:
+                    for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+                        digest.update(chunk)
+        return digest.hexdigest()
+
+    def component_identity(component):
+        source = component["source"]
+        identity = {"component": component, "build_cache_key": component.get("build_cache_key", "v1")}
+        if source.get("path") and not source.get("repo") and not source.get("recover_python"):
+            local_source = ROOT / source["path"]
+            identity["local_source_sha256"] = tree_digest([local_source])
+        if source.get("recover_python"):
+            identity["manifest_sha256"] = tree_digest([ROOT / "sindre_ext" / "manifest.json"])
+        return identity
+
+    def cached(name, builder, identity):
+        """按 ABI 环境与组件源码/适配版本缓存，并校验 wheel SHA256。"""
         if cache is None:
             return builder()
         import hashlib
@@ -292,12 +342,23 @@ def main():
                 for chunk in iter(lambda: stream.read(1024 * 1024), b""):
                     digest.update(chunk)
                 return digest.hexdigest()
-        folder = cache / name
-        folder.mkdir(exist_ok=True)
+        identity_key = hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()
+        folder = cache / name / identity_key
+        if not folder.exists():
+            for legacy_root in legacy_cache_dirs:
+                old_folder = legacy_root / name
+                old_wheels = list(old_folder.glob("*.whl")) if old_folder.is_dir() else []
+                old_checksum = old_folder / "sha256.txt"
+                if len(old_wheels) == 1 and old_checksum.is_file() and sha(old_wheels[0]) == old_checksum.read_text().strip():
+                    folder.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copytree(old_folder, folder)
+                    print("Migrated verified wheel cache:", name, flush=True)
+                    break
+        folder.mkdir(parents=True, exist_ok=True)
         candidates = list(folder.glob("*.whl"))
         checksum = folder / "sha256.txt"
         if len(candidates) == 1 and checksum.is_file() and sha(candidates[0]) == checksum.read_text().strip():
-            print("Reusing verified local wheel:", candidates[0], flush=True)
+            print("Reusing verified wheel cache:", name, candidates[0], flush=True)
             return candidates[0]
         wheel = builder()
         for path in candidates:
@@ -330,7 +391,11 @@ def main():
                     if len(wheels) != 1:
                         raise RuntimeError("核心 wheel 数量错误")
                     return wheels[0]
-                core = cached("core-"+"-".join(selected_core), build_core)
+                core_paths = [ROOT / "setup.py", ROOT / "pyproject.toml", ROOT / "sindre_ext",
+                              ROOT / "library" / "pointops", ROOT / "library" / "pointops2",
+                              ROOT / "library" / "pointgroup_ops", ROOT / "library" / "diso"]
+                core_identity = {"selected_core": selected_core, "source_sha256": tree_digest(core_paths)}
+                core = cached("core-"+"-".join(selected_core), build_core, core_identity)
                 with zipfile.ZipFile(core) as z:
                     for name in selected_core:
                         if not any(p.startswith(f"sindre_ext/{name}/_C") and p.endswith((".so", ".pyd")) for p in z.namelist()):
@@ -346,7 +411,7 @@ def main():
             try:
                 if any(report.get(dep, {}).get("status") != "built" for dep in component.get("requires", [])):
                     raise RuntimeError("构建依赖尚未成功")
-                wheel = cached(name, lambda: build_component(component, scratch, dependency_path))
+                wheel = cached(name, lambda: build_component(component, scratch, dependency_path), component_identity(component))
                 # 只将明确声明的构建依赖放入临时环境，避免污染用户环境。
                 if any(name in x.get("requires", []) for x in COMPONENTS):
                     run([sys.executable, "-m", "pip", "install", "--no-deps", "--target", str(dependency_path), str(wheel)])

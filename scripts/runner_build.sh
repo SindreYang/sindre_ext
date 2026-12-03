@@ -13,6 +13,8 @@ nvidia-smi
 df -h "$project"
 free -h
 export CUDA_VISIBLE_DEVICES="${CUDA_VISIBLE_DEVICES:-0}"
+export MAX_JOBS="${MAX_JOBS:-8}"
+export CMAKE_BUILD_PARALLEL_LEVEL="${CMAKE_BUILD_PARALLEL_LEVEL:-8}"
 # 用户明确指定的 AI 虚拟环境，不再扫描其他目录。
 py="/home/elos/.venvs/ai/bin/python"
 [[ -x "$py" ]] || { echo "::error::指定 AI Python 不存在: $py"; exit 1; }

@@ -8,12 +8,12 @@ on:
     inputs:
       batch:
         type: choice
-        options: [first, second, third, runtime, all]
-        default: second
+        options: [first, second, third, runtime, all, diff_gaussian]
+        default: diff_gaussian
 permissions:
   contents: read
 concurrency:
-  group: component-compile-${{ github.ref }}-${{ github.sha }}-${{ inputs.batch || 'second' }}
+  group: component-compile-${{ github.ref }}-${{ github.sha }}-${{ inputs.batch || 'diff_gaussian' }}
   cancel-in-progress: false
 jobs:
   select:
@@ -28,7 +28,7 @@ jobs:
         run: |
           python - <<'PY'
           import json, os
-          groups = {"first":["nvdiffrec","bitsandbytes","pytorch3d","pointnet2_ops","torch_scatter","torch_cluster","libmesh","libvoxelize","mesh_inpaint_processor","vox2seq"],"second":["nvdiffrast","diff_gaussian_rasterization","custom_rasterizer","pyg_lib","torch_sparse","torch_spline_conv","simple_knn","libigl","monai","clip","kiui","cumesh","flex_gemm","o_voxel"],"third":["cumm","spconv","MinkowskiEngine","flash_attn","xformers","open3d"],"runtime":["trellis2_runtime"]}
+          groups = {"first":["nvdiffrec","bitsandbytes","pytorch3d","pointnet2_ops","torch_scatter","torch_cluster","libmesh","libvoxelize","mesh_inpaint_processor","vox2seq"],"second":["nvdiffrast","diff_gaussian_rasterization","custom_rasterizer","pyg_lib","torch_sparse","torch_spline_conv","simple_knn","libigl","monai","clip","kiui","cumesh","flex_gemm","o_voxel"],"third":["cumm","spconv","MinkowskiEngine","flash_attn","xformers","open3d"],"runtime":["trellis2_runtime"],"diff_gaussian":["diff_gaussian_rasterization"]}
           batch = os.environ["BATCH"]
           selected = [x for group in groups.values() for x in group] if batch == "all" else groups[batch]
           with open(os.environ["GITHUB_OUTPUT"], "a") as out:

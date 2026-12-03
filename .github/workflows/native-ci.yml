@@ -9,15 +9,15 @@ permissions:
   contents: read
 concurrency:
   group: sindre-ext-local-gpu
-  cancel-in-progress: true
+  cancel-in-progress: false
 jobs:
   native:
     runs-on: [self-hosted, linux]
     timeout-minutes: 720
     env:
       SINDRE_PROJECT: /home/elos/project/sindre_ext
-      MAX_JOBS: "2"
-      CMAKE_BUILD_PARALLEL_LEVEL: "2"
+      MAX_JOBS: "8"
+      CMAKE_BUILD_PARALLEL_LEVEL: "8"
     steps:
       - uses: actions/checkout@v4
         with:

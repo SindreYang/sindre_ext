@@ -40,16 +40,6 @@
       }
     },
     {
-      "name": "flash_attn",
-      "module": "flash_attn",
-      "source": {
-        "path": "library/flash-attention"
-      },
-      "env": {
-        "FLASH_ATTENTION_FORCE_BUILD": "TRUE"
-      }
-    },
-    {
       "name": "nvdiffrast",
       "module": "nvdiffrast",
       "source": {
@@ -65,7 +55,8 @@
         "repo": "graphdeco-inria/diff-gaussian-rasterization",
         "ref": "59f5f77e3ddbac3ed9db93ec2cfe99ed6c5d121d",
         "path": "."
-      }
+      },
+      "build_cache_key": "integer-header-fix-v1"
     },
     {
       "name": "custom_rasterizer",
@@ -341,6 +332,16 @@
       },
       "adapter": "bitsandbytes",
       "note": "CMake CPU/CUDA shared libraries required"
+    },
+    {
+      "name": "flash_attn",
+      "module": "flash_attn",
+      "source": {
+        "path": "library/flash-attention"
+      },
+      "env": {
+        "FLASH_ATTENTION_FORCE_BUILD": "TRUE"
+      }
     }
   ]
 }
