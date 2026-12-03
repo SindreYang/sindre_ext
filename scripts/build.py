@@ -185,6 +185,7 @@ def unpack_wheel(wheel, target, component=None):
         info_dir = metadata[0].split("/")[0]
         info = Parser().parsestr(archive.read(metadata[0]).decode("utf-8"))
         roots = set()
+        files = set()
         for item in archive.infolist():
             path = PurePosixPath(item.filename)
             if item.is_dir():
@@ -203,6 +204,8 @@ def unpack_wheel(wheel, target, component=None):
                 roots.add(parts[0])
             elif component:
                 roots.add(parts[0])
+            if component and parts[0] != "sindre_ext":
+                files.add(PurePosixPath(*parts).as_posix())
             dest = target.joinpath(*parts)
             # 流式解包大二进制，避免 Open3D / FlashAttention 单文件占用大量内存。
             import hashlib
@@ -220,7 +223,8 @@ def unpack_wheel(wheel, target, component=None):
                 with archive.open(item) as source, dest.open("xb") as out:
                     shutil.copyfileobj(source, out, length=1024 * 1024)
         return {"distribution": info["Name"], "version": info["Version"],
-                "requires": info.get_all("Requires-Dist", []), "roots": sorted(roots)}
+                "requires": info.get_all("Requires-Dist", []), "roots": sorted(roots),
+                "files": sorted(files)}
 
 
 def pack_all(core, built, target, output, scratch):
@@ -235,16 +239,25 @@ def pack_all(core, built, target, output, scratch):
     info_dir = next(target.glob("sindre_ext-*.dist-info"))
     meta = info_dir / "METADATA"
     info = Parser().parsestr(meta.read_text(encoding="utf-8"))
-    bundled = {canonicalize_name(x["distribution"]) for x in records.values()}
-    bundled.update(canonicalize_name(x) for x in ("cumm", "spconv"))
+    # 校验内部依赖，不把不兼容的版本约束直接丢弃。
+    bundled = {canonicalize_name(x["distribution"]): x["version"] for x in records.values()}
+    for name in ("cumm", "spconv"):
+        if name in records:
+            bundled[canonicalize_name(name)] = records[name]["version"]
     existing = info.get_all("Requires-Dist", [])
     for record in records.values():
         for req in record["requires"]:
             parsed = Requirement(req)
-            if canonicalize_name(parsed.name) not in bundled and req not in existing:
-                # 上游 extras 不能默默绑定到主包的 extras。
-                if parsed.marker and "extra" in str(parsed.marker):
+            if parsed.marker and "extra" in str(parsed.marker):
+                continue
+            key = canonicalize_name(parsed.name)
+            if key in bundled:
+                if parsed.marker and not parsed.marker.evaluate():
                     continue
+                if parsed.url or not parsed.specifier.contains(bundled[key], prereleases=True):
+                    raise RuntimeError(f"{record['distribution']}: 内部依赖 {req} 与已打包版本 {bundled[key]} 不兼容")
+                continue
+            if req not in existing:
                 info["Requires-Dist"] = req
                 existing.append(req)
     meta.write_text(info.as_string(), encoding="utf-8")
@@ -433,7 +446,12 @@ def main():
             return
         if not core or len(report) != len(COMPONENTS):
             raise RuntimeError("全量组件未齐全")
-        pack_all(core, built, scratch / "package", output, scratch)
+        try:
+            pack_all(core, built, scratch / "package", output, scratch)
+        except Exception as exc:
+            (output / "pack-report.json").write_text(json.dumps({"status": "failed", "error": str(exc)}, ensure_ascii=False, indent=2), encoding="utf-8")
+            raise
+        (output / "pack-report.json").write_text(json.dumps({"status": "built", "wheel": next(output.glob("sindre_ext-*.whl")).name}, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
 if __name__ == "__main__":

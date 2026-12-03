@@ -51,6 +51,9 @@ def __getattr__(name):
         root = Path(__file__).resolve().parent.parent
         if spec is None or not spec.origin or not Path(spec.origin).resolve().is_relative_to(root):
             raise ImportError(f"{name} 并非统一 wheel 中的模块")
+        relative = Path(spec.origin).resolve().relative_to(root).as_posix()
+        if relative not in record.get("files", []):
+            raise ImportError(f"{name} 的入口文件未登记在统一 wheel: {relative}")
     module = importlib.import_module(target)
     globals()[name] = module
     return module
