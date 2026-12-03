@@ -80,15 +80,20 @@ class NamespacedBuild(build_py):
                 text = text.replace("import pointops2_cuda as pointops_cuda", "from . import _C as pointops_cuda")
                 text = text.replace("import pointgroup_ops_cuda", "from . import _C as pointgroup_ops_cuda")
                 if name == "pointops2" and path.name == "__init__.py":
-                    text = "from .pointops2 import *\n"
+                    text = "from .pointops import *\n"
                 path.write_text(text, encoding="utf-8")
+        for name in MODULES:
+            init = root / name / "__init__.py"
+            init.write_text("from .. import _check_abi\n_check_abi()\n" +
+                            init.read_text(encoding="utf-8"), encoding="utf-8")
         (root / "_build_info.json").write_text(json.dumps(ENV, indent=2), encoding="utf-8")
         (root / "diso" / "UPSTREAM_LICENSE.txt").write_bytes((ROOT / "library/diso/LICENSE").read_bytes())
 
 
 ENV = get_build_environment()
 torch_version = Version(ENV["torch"])
-version = "2.0.0.dev0+torch" + torch_version.base_version + ".cu" + ENV["cuda"].replace(".", "")
+arch_tag = re.sub(r"[^a-z0-9]+", ".", ENV["arch"].lower()).strip(".")
+version = "2.0.0.dev0+torch" + torch_version.base_version + ".cu" + ENV["cuda"].replace(".", "") + ".arch." + arch_tag
 setup(
     name="sindre_ext", version=version,
     description="Unified PyTorch / CUDA native extensions",
