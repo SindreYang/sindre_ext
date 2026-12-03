@@ -114,6 +114,10 @@
       "module": "monai",
       "source": {
         "path": "library/MONAI"
+      },
+      "env": {
+        "BUILD_MONAI": "1",
+        "FORCE_CUDA": "1"
       }
     },
     {
@@ -319,12 +323,13 @@
       "module": "xformers",
       "source": {
         "repo": "facebookresearch/xformers",
-        "ref": "25217ff933c4d6d29dcc4e26d487ab8e1c327fc1",
+        "ref": "eb0946a363464da96ea40afd1a7f72a907c25497",
         "path": "."
       },
       "env": {
         "FORCE_CUDA": "1"
-      }
+      },
+      "note": "固定 README 指定 0.0.31 / Torch 2.7.1 对应版本"
     },
     {
       "name": "bitsandbytes",

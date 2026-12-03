@@ -13,8 +13,8 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: component-compile-${{ github.ref }}-${{ inputs.batch || 'first' }}
-  cancel-in-progress: true
+  group: component-compile-${{ github.ref }}-${{ github.sha }}-${{ inputs.batch || 'first' }}
+  cancel-in-progress: false
 jobs:
   select:
     runs-on: ubuntu-latest
