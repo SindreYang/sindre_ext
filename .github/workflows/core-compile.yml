@@ -1,0 +1,52 @@
+# 托管 Linux runner 编译验收，不依赖 GPU；不发布诊断产物。
+name: Core CUDA compile
+on:
+  push:
+    branches: ["feat/**"]
+    paths: ["setup.py", "scripts/build.py", "library/pointops/**", "library/pointops2/**", "library/pointgroup_ops/**", "library/diso", ".github/workflows/core-compile.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compile:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        component: [pointops, pointops2, pointgroup_ops, diso]
+    env:
+      TORCH_CUDA_ARCH_LIST: "8.9"
+      MAX_JOBS: "2"
+      CUDA_HOME: /usr/local/cuda-12.8
+    steps:
+      - uses: actions/checkout@v4
+      - name: Initialize diso source only
+        if: matrix.component == 'diso'
+        run: git submodule update --init --recursive library/diso
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Free hosted runner disk and install CUDA toolkit
+        shell: bash
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc
+          wget -q https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2404/x86_64/cuda-keyring_1.1-1_all.deb -O /tmp/cuda-keyring.deb
+          sudo dpkg -i /tmp/cuda-keyring.deb
+          sudo apt-get update -q
+          sudo apt-get install -y --no-install-recommends cuda-toolkit-12-8
+          "$CUDA_HOME/bin/nvcc" --version
+          df -h /
+      - name: Prepare pinned build environment
+        run: |
+          python -m pip install --no-cache-dir torch==2.7.1 --index-url https://download.pytorch.org/whl/cu128
+          python -m pip install --no-cache-dir setuptools wheel packaging ninja numpy trimesh
+      - name: Compile selected native component
+        env:
+          COMPONENT: ${{ matrix.component }}
+        run: python scripts/build.py --component "$COMPONENT" --output "$RUNNER_TEMP/compile-report"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: compile-report-${{ matrix.component }}
+          path: ${{ runner.temp }}/compile-report/build-report.json

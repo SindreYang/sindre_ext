@@ -13,9 +13,13 @@ from setuptools.command.build_py import build_py
 from torch.utils.cpp_extension import BuildExtension, CUDAExtension, CUDA_HOME
 
 ROOT = Path(__file__).resolve().parent
-MODULES = ("pointops", "pointops2", "pointgroup_ops", "diso")
-PACKAGE_DIRS = {f"sindre_ext.{name}": f"library/{name}/functions" for name in MODULES[:3]}
-PACKAGE_DIRS["sindre_ext.diso"] = "library/diso/diso"
+ALL_MODULES = ("pointops", "pointops2", "pointgroup_ops", "diso")
+MODULES = tuple(os.getenv("SINDRE_EXT_CORE_COMPONENTS", ",".join(ALL_MODULES)).split(","))
+if not MODULES or not set(MODULES).issubset(ALL_MODULES):
+    raise ValueError("核心构建组件选择无效")
+PACKAGE_DIRS = {f"sindre_ext.{name}": f"library/{name}/functions" for name in MODULES if name != "diso"}
+if "diso" in MODULES:
+    PACKAGE_DIRS["sindre_ext.diso"] = "library/diso/diso"
 
 
 def get_build_environment():
@@ -67,7 +71,9 @@ class NamespacedBuild(build_py):
         """复制 Python 包并适配内部原生模块名称。"""
         super().run()
         root = Path(self.build_lib) / "sindre_ext"
-        for name in MODULES[:3]:
+        for name in MODULES:
+            if name == "diso":
+                continue
             package = root / name
             for path in package.glob("*.py"):
                 if path.name.startswith("test_"):
@@ -87,13 +93,16 @@ class NamespacedBuild(build_py):
             init.write_text("from .. import _check_abi\n_check_abi()\n" +
                             init.read_text(encoding="utf-8"), encoding="utf-8")
         (root / "_build_info.json").write_text(json.dumps(ENV, indent=2), encoding="utf-8")
-        (root / "diso" / "UPSTREAM_LICENSE.txt").write_bytes((ROOT / "library/diso/LICENSE").read_bytes())
+        if "diso" in MODULES:
+            (root / "diso" / "UPSTREAM_LICENSE.txt").write_bytes((ROOT / "library/diso/LICENSE").read_bytes())
 
 
 ENV = get_build_environment()
 torch_version = Version(ENV["torch"])
 arch_tag = re.sub(r"[^a-z0-9]+", ".", ENV["arch"].lower()).strip(".")
 version = "2.0.0.dev0+torch" + torch_version.base_version + ".cu" + ENV["cuda"].replace(".", "") + ".arch." + arch_tag
+if set(MODULES) != set(ALL_MODULES):
+    version += ".diagnostic." + ".".join(MODULES).replace("_", ".")
 setup(
     name="sindre_ext", version=version,
     description="Unified PyTorch / CUDA native extensions",

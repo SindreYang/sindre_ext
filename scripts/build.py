@@ -26,10 +26,15 @@ def run(args, **kwargs):
 def get_source(component, scratch):
     """检出固定上游版本，或使用仓库内源码；不读取历史 wheel。"""
     source = component["source"]
+    if source.get("recover_python"):
+        from recover_runtime import recover
+        return recover(scratch / "sources" / component["name"])
     if "repo" in source:
         checkout = scratch / "sources" / component["name"]
         checkout.parent.mkdir(parents=True, exist_ok=True)
-        run(["git", "clone", "--no-checkout", "https://github.com/" + source["repo"] + ".git", str(checkout)])
+        run(["git", "init", str(checkout)])
+        run(["git", "-C", str(checkout), "remote", "add", "origin", "https://github.com/" + source["repo"] + ".git"])
+        run(["git", "-C", str(checkout), "fetch", "--depth", "1", "origin", source["ref"]])
         run(["git", "-C", str(checkout), "checkout", "--detach", source["ref"]])
         run(["git", "-C", str(checkout), "submodule", "update", "--init", "--recursive"])
         path = checkout / source["path"]
@@ -196,23 +201,26 @@ def main():
         built = []
         core = None
         core_names = [c["name"] for c in COMPONENTS if c["source"].get("core")]
-        if chosen.intersection(core_names):
+        selected_core = [name for name in core_names if name in chosen]
+        if selected_core:
             try:
                 core_output = scratch / "core"
                 core_output.mkdir()
+                core_env = os.environ.copy()
+                core_env["SINDRE_EXT_CORE_COMPONENTS"] = ",".join(selected_core)
                 run([sys.executable, "-m", "pip", "wheel", "--no-deps", "--no-build-isolation",
-                     "--no-cache-dir", "--wheel-dir", str(core_output), str(ROOT)])
+                     "--no-cache-dir", "--wheel-dir", str(core_output), str(ROOT)], env=core_env)
                 wheels = list(core_output.glob("sindre_ext-*.whl"))
                 if len(wheels) != 1:
                     raise RuntimeError("核心 wheel 数量错误")
                 core = wheels[0]
                 with zipfile.ZipFile(core) as z:
-                    for name in core_names:
+                    for name in selected_core:
                         if not any(p.startswith(f"sindre_ext/{name}/_C") and p.endswith((".so", ".pyd")) for p in z.namelist()):
                             raise RuntimeError(f"缺少核心原生模块: {name}")
-                report.update({name: {"status": "built"} for name in core_names})
+                report.update({name: {"status": "built"} for name in selected_core})
             except Exception as exc:
-                report.update({name: {"status": "failed", "error": str(exc)} for name in core_names})
+                report.update({name: {"status": "failed", "error": str(exc)} for name in selected_core})
         for component in COMPONENTS:
             name = component["name"]
             if name not in chosen or component["source"].get("core"):
