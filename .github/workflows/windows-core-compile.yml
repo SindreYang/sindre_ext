@@ -17,6 +17,8 @@ jobs:
     env:
       TORCH_CUDA_ARCH_LIST: "8.9"
       MAX_JOBS: "2"
+      PYTHONUTF8: "1"
+      PYTHONIOENCODING: utf-8
       DISTUTILS_USE_SDK: "1"
       MSSdk: "1"
     steps:

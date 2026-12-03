@@ -236,6 +236,18 @@ def pack_all(core, built, target, output, scratch):
         module = component["module"].split(".")[0]
         if not any(p == module or p.startswith(module + ".") for p in records[component["name"]]["roots"]):
             raise RuntimeError(f"缺少预期导入模块: {component['name']} -> {module}")
+    # simple_knn 上游只有 namespace 包；将统一 wheel 中的包变为普通包，
+    # 防止 Python 将用户环境中同名 namespace 路径合并进来。
+    if "simple_knn" in records:
+        package = target / "simple_knn"
+        record = records["simple_knn"]
+        if not any(p.startswith("simple_knn/_C.") and p.endswith((".so", ".pyd")) for p in record["files"]):
+            raise RuntimeError("simple_knn 缺少原生 _C 模块")
+        init = package / "__init__.py"
+        if not init.exists():
+            init.write_text('"""Bundled simple_knn native package."""\n', encoding="utf-8")
+            record["files"].append("simple_knn/__init__.py")
+            record["files"].sort()
     info_dir = next(target.glob("sindre_ext-*.dist-info"))
     meta = info_dir / "METADATA"
     info = Parser().parsestr(meta.read_text(encoding="utf-8"))
@@ -473,4 +485,8 @@ def main():
 
 
 if __name__ == "__main__":
+    # Windows 重定向输出可能使用 cp1252，不能让诊断中文导致构建失败。
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(errors="backslashreplace")
     main()

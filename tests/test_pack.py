@@ -93,6 +93,25 @@ class PackTest(unittest.TestCase):
             with self.assertRaises(ImportError):
                 _check_module_origin(spec, root, "simple_knn", ["simple_knn/_C.so"])
 
+    def test_simple_knn_namespace_isolation(self):
+        from importlib.machinery import PathFinder
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            core = self.make_wheel(root, "sindre_ext", "2.0.0", {"sindre_ext/__init__.py": ""})
+            knn = self.make_wheel(root, "simple_knn", "0.0.0", {"simple_knn/_C.so": "test placeholder"})
+            output = root / "output"
+            output.mkdir()
+            package = root / "package"
+            pack_all(core, [({"name": "simple_knn", "module": "simple_knn"}, knn)], package, output, root)
+            external = root / "external"
+            (external / "simple_knn").mkdir(parents=True)
+            spec = PathFinder.find_spec("simple_knn", [str(package), str(external)])
+            self.assertEqual(list(spec.submodule_search_locations), [str(package / "simple_knn")])
+            records = json.loads((package / "sindre_ext/_bundled.json").read_text(encoding="utf-8"))
+            _check_module_origin(spec, package, "simple_knn", records["simple_knn"]["files"])
+            with zipfile.ZipFile(next(output.glob("*.whl"))) as z:
+                self.assertIn("simple_knn/__init__.py", z.namelist())
+
     def test_file_collision(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
