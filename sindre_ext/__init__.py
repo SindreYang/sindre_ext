@@ -1,30 +1,36 @@
-"""统一导入与管理 PyTorch/CUDA 扩展；导入本包不会安装或加载 Torch。"""
+"""统一原生 CUDA 扩展入口；仅在调用扩展时加载 Torch 与对应二进制。"""
 import importlib
+import json
+from pathlib import Path
 
-from .manager import check, download, get_environment, get_extensions, get_installed, install, is_available
+from .manager import check, download, get_environment, get_extensions, get_installed, is_available
 
-__all__ = ["check", "download", "get_environment", "get_extensions", "get_installed", "install", "is_available"]
+__all__ = ["check", "download", "get_environment", "get_extensions", "get_installed", "is_available"]
 
 
 def __getattr__(name):
-    """按需返回上游模块，保留原生 API。
+    """返回同一 wheel 内的原生扩展，不回退外部同名包。
 
     Args:
-        name: 扩展模块名称。
+        name: 扩展名称。
 
     Returns:
-        原生 Python 模块对象。
+        已加载的内部扩展模块。
 
     Raises:
-        AttributeError: 未登记的扩展。
-        ImportError: 扩展未安装或加载失败。
+        AttributeError: 未登记模块。
+        ImportError: 未构建或 Torch/CUDA ABI 不匹配。
     """
     extensions = get_extensions()
     if name not in extensions:
         raise AttributeError(name)
-    try:
-        module = importlib.import_module(extensions[name])
-    except ImportError as exc:
-        raise ImportError(f"无法加载 {name}；请检查安装及 CUDA/Torch 兼容性: {exc}") from exc
+    info = Path(__file__).with_name("_build_info.json")
+    if not info.is_file():
+        raise ImportError("请先编译并安装 sindre_ext 原生 wheel")
+    import torch
+    expected = json.loads(info.read_text(encoding="utf-8"))
+    if str(torch.__version__) != expected["torch"] or torch.version.cuda != expected["cuda"]:
+        raise ImportError(f"Torch/CUDA ABI 不匹配，wheel 构建环境: {expected}")
+    module = importlib.import_module(extensions[name])
     globals()[name] = module
     return module

@@ -358,21 +358,19 @@ uv pip install vllm langchain metagpt llamafactory unsloth
 
 
 
-## 统一扩展管理（2.0 开发版）
+## 2.0 原生统一 wheel（开发中）
 
-原有环境配置、安装命令和 Release 链接保留。新增统一入口：
+原 README 的命令为历史版本安装参考；新版每种编译环境仅发布一个 sindre_ext wheel，不需要再安装独立的 diso 或 pointops。首批源码集成 pointops、pointops2、pointgroup_ops、diso，尚待真实 CUDA 编译与 GPU 验收。
 
 ```bash
-python -m pip install -e .
-python scripts/download.py
+git submodule update --init --recursive
+# 先安装匹配的 CUDA PyTorch、构建工具，设置 TORCH_CUDA_ARCH_LIST
+python scripts/build.py
+# 安装输出目录内唯一的 sindre_ext wheel
 ```
 
 ```python
-import sindre_ext
-print(sindre_ext.get_environment())
-print(sindre_ext.get_installed())
-# 先按匹配环境安装上游扩展，再按需导入：
-from sindre_ext import diso
+from sindre_ext import diso, pointops, pointops2, pointgroup_ops
 ```
 
-下载按 Release 标签隔离；未确认完整 ABI 的历史 wheel 放入 `wheels/legacy/`，模型权重放入 `models/`，历史压缩包放入 `archives/`，均不提交 Git。管理入口不隐式安装或导入 Torch。详见 [扩展管理规范](docs/重构与扩展管理.md)。
+历史资源下载（从源码目录运行）：可执行 python scripts/download.py --name diso，或加 --all 全量归档。详见 [扩展管理规范](docs/重构与扩展管理.md)。

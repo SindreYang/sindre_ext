@@ -20,12 +20,10 @@ class ManagerTest(unittest.TestCase):
         self.assertIn("diso", sindre_ext.get_extensions())
 
     def test_alias(self):
-        """确认统一导入返回原始模块对象。"""
-        with patch("importlib.import_module", return_value=object()) as load:
-            module = sindre_ext.__getattr__("diso")
-            load.assert_called_once_with("diso")
-            self.assertIs(module, sindre_ext.diso)
-            del sindre_ext.diso
+        """源码树未构建时必须报错，不借用外部同名库。"""
+        self.assertEqual(sindre_ext.get_extensions()["diso"], "sindre_ext.diso")
+        with self.assertRaises(ImportError):
+            sindre_ext.__getattr__("diso")
 
     def test_manifest(self):
         """确认所有资源均唯一且可安全归档。"""
@@ -61,12 +59,6 @@ class ManagerTest(unittest.TestCase):
         self.assertTrue(manager._matches(asset["name"], asset))
         self.assertFalse(manager._matches("diso-0.1.4-cp312-cp312-linux_x86_64.whl", asset))
 
-    def test_legacy_guard(self):
-        """未知 ABI 的旧包不允许自动安装。"""
-        with patch.object(manager, "get_environment", return_value={}), patch.object(manager.subprocess, "run") as run:
-            with self.assertRaises(ValueError):
-                manager.install("diso")
-            run.assert_not_called()
 
 
 if __name__ == "__main__":

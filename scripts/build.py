@@ -1,58 +1,40 @@
-"""独立构建已检出的上游扩展，按实际环境归档 wheel。"""
+"""一次构建全部已集成扩展，只输出一个 sindre_ext wheel。"""
 import argparse
 from pathlib import Path
-import json
-import os
-import re
-import shutil
 import subprocess
 import sys
 import tempfile
-
-from sindre_ext import get_environment
+import shutil
+import zipfile
 
 
 def main():
-    """编译指定源码目录；失败时以非零状态退出。"""
+    """构建并验证统一 wheel 的结构，不覆盖已有产物。"""
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("targets", nargs="+")
+    parser.add_argument("--output", type=Path)
     args = parser.parse_args()
     root = Path(__file__).resolve().parents[1]
-    env = get_environment()
-    if not env["torch"] or not env["cuda"]:
-        raise RuntimeError("需要 CUDA 版 PyTorch")
-    nvcc = subprocess.check_output(["nvcc", "--version"], text=True)
-    match = re.search(r"release (\d+\.\d+)", nvcc)
-    if not match or match[1] != env["cuda"]:
-        raise RuntimeError("nvcc 与 PyTorch CUDA 构建版本不一致")
-    if not os.getenv("TORCH_CUDA_ARCH_LIST"):
-        raise RuntimeError("请显式设置 TORCH_CUDA_ARCH_LIST")
-    target_dir = root / "wheels" / env["python"] / ("torch"+env["torch"]) / ("cu"+env["cuda"].replace(".", "")) / env["platform"] / env["machine"] / "local"
-    target_dir.mkdir(parents=True, exist_ok=True)
-    failures = []
-    for name in args.targets:
-        source = (root / "library" / name).resolve()
-        if not source.is_relative_to(root / "library") or not (source / "setup.py").is_file() and not (source / "pyproject.toml").is_file():
-            failures.append(name)
-            continue
-        try:
-            with tempfile.TemporaryDirectory() as output:
-                subprocess.run([sys.executable, "-m", "pip", "wheel", "--no-deps", "--no-build-isolation", "--wheel-dir", output, str(source)], check=True)
-                wheels = list(Path(output).glob("*.whl"))
-                if len(wheels) != 1:
-                    raise RuntimeError("预期单一构建产物")
-                wheel = wheels[0]
-                dest = target_dir / wheel.name
-                if dest.exists():
-                    raise FileExistsError(dest)
-                shutil.copy2(wheel, dest)
-                dest.with_suffix(".build.json").write_text(json.dumps({"environment": env, "arch_list": os.environ["TORCH_CUDA_ARCH_LIST"], "nvcc": match[1], "source": name}, indent=2), encoding="utf-8")
-                print(dest)
-        except (OSError, RuntimeError, subprocess.CalledProcessError) as exc:
-            print(f"{name}: {exc}", file=sys.stderr)
-            failures.append(name)
-    if failures:
-        raise SystemExit("构建失败: "+", ".join(failures))
+    output = args.output or root / "wheels" / "unified"
+    output.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory() as temp:
+        subprocess.run([sys.executable, "-m", "pip", "wheel", "--no-deps",
+                        "--no-build-isolation", "--wheel-dir", temp, str(root)], check=True)
+        wheels = list(Path(temp).glob("sindre_ext-*.whl"))
+        if len(wheels) != 1:
+            raise RuntimeError("必须仅产生一个 sindre_ext wheel")
+        with zipfile.ZipFile(wheels[0]) as wheel:
+            names = wheel.namelist()
+            for name in ("pointops", "pointops2", "pointgroup_ops", "diso"):
+                prefix = f"sindre_ext/{name}/_C"
+                if not any(p.startswith(prefix) and p.endswith((".so", ".pyd")) for p in names):
+                    raise RuntimeError(f"缺少原生模块: {name}")
+            if "sindre_ext/_build_info.json" not in names:
+                raise RuntimeError("缺少 ABI 构建信息")
+        dest = output / wheels[0].name
+        if dest.exists():
+            raise FileExistsError(dest)
+        shutil.copy2(wheels[0], dest)
+        print(dest)
 
 
 if __name__ == "__main__":

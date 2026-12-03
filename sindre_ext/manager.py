@@ -6,12 +6,10 @@ import json
 import os
 from pathlib import Path
 import platform
-import subprocess
 import sys
 import tempfile
 from urllib.request import urlopen
 
-from packaging.tags import sys_tags
 from packaging.utils import parse_wheel_filename, canonicalize_name
 
 _MANIFEST = Path(__file__).with_name("manifest.json")
@@ -230,49 +228,3 @@ def download(name=None, *, tag=None, root=None, allow_unverified=False):
         raise ValueError("没有可校验的资源；历史无摘要资源需显式 allow_unverified=True")
     return paths
 
-
-def install(name, *, tag=None, root=None, filename=None, allow_legacy=False):
-    """显式安装唯一匹配的已验证 wheel，禁止猜测历史 ABI。
-
-    Args:
-        name: 扩展名称。
-        tag: Release 标签。
-        root: 缓存目录。
-        filename: 精确 wheel 文件名；历史包必须显式指定。
-        allow_legacy: 允许手动选择未确认 Torch/CUDA ABI 的历史包。
-
-    Returns:
-        已安装 wheel 路径。
-
-    Raises:
-        ValueError: 没有唯一兼容的 wheel。
-        subprocess.CalledProcessError: pip 安装失败。
-    """
-    tags = set(sys_tags())
-    env = get_environment()
-    candidates = []
-    for asset in _manifest()["assets"]:
-        if asset["kind"] != "wheel" or not asset["sha256"] or not _matches(name, asset):
-            continue
-        if tag is not None and asset["tag"] != tag:
-            continue
-        if filename is not None and asset["name"] != filename:
-            continue
-        if not tags.intersection(parse_wheel_filename(asset["name"])[3]):
-            continue
-        expected = asset.get("environment")
-        if expected is None:
-            if not (allow_legacy and filename and tag):
-                continue
-        elif not all(env.get(key) == expected.get(key) for key in ("python", "torch", "cuda", "platform", "machine")):
-            continue
-        elif not set(env["gpu_arch"]).issubset(expected.get("gpu_arch", [])):
-            continue
-        candidates.append(asset)
-    if len(candidates) != 1:
-        raise ValueError("没有唯一的已验证兼容 wheel；历史包需指定 tag、filename、allow_legacy=True")
-    asset = candidates[0]
-    paths = download(asset["name"], tag=asset["tag"], root=root)
-    path = next(p for p in paths if p.name == asset["name"])
-    subprocess.run([sys.executable, "-m", "pip", "install", "--no-deps", str(path)], check=True)
-    return path

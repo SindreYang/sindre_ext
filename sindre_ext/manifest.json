@@ -2,25 +2,10 @@
   "schema": 1,
   "repository": "SindreYang/sindre_ext",
   "extensions": {
-    "diso": "diso",
-    "pointops": "pointops",
-    "pointops2": "pointops2",
-    "pointgroup_ops": "pointgroup_ops",
-    "pointnet2_ops": "pointnet2_ops",
-    "pytorch3d": "pytorch3d",
-    "nvdiffrast": "nvdiffrast",
-    "flash_attn": "flash_attn",
-    "o_voxel": "o_voxel",
-    "custom_rasterizer": "custom_rasterizer",
-    "diff_gaussian_rasterization": "diff_gaussian_rasterization",
-    "simple_knn": "simple_knn",
-    "vox2seq": "vox2seq",
-    "spconv": "spconv",
-    "cumm": "cumm",
-    "torch_scatter": "torch_scatter",
-    "MinkowskiEngine": "MinkowskiEngine",
-    "open3d": "open3d",
-    "trellis2_runtime": "trellis2_runtime"
+    "pointops": "sindre_ext.pointops",
+    "pointops2": "sindre_ext.pointops2",
+    "pointgroup_ops": "sindre_ext.pointgroup_ops",
+    "diso": "sindre_ext.diso"
   },
   "assets": [
     {
