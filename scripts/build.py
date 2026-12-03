@@ -110,6 +110,12 @@ def build_component(component, scratch, dependency_path):
             for suffix in ("cpu", "cuda"+cuda.replace(".", "")):
                 if not any(Path(p).stem == "libbitsandbytes_"+suffix and Path(p).suffix in (".so", ".dll") for p in archive.namelist()):
                     raise RuntimeError("bitsandbytes wheel 缺少动态库: "+suffix)
+    # 诊断构建也验证真实模块根与平台标签，避免空壳 wheel 被记为成功。
+    with tempfile.TemporaryDirectory(dir=scratch) as audit:
+        metadata = unpack_wheel(wheels[0], Path(audit), component)
+        module = component["module"].split(".")[0]
+        if not any(p == module or p.startswith(module + ".") for p in metadata["roots"]):
+            raise RuntimeError(f"wheel 缺少预期模块: {module}")
     return wheels[0]
 
 
@@ -148,12 +154,21 @@ def unpack_wheel(wheel, target, component=None):
             elif component:
                 roots.add(parts[0])
             dest = target.joinpath(*parts)
-            payload = archive.read(item)
-            if dest.exists() and dest.read_bytes() != payload:
-                raise RuntimeError(f"上游文件冲突: {dest.relative_to(target)}")
+            # 流式解包大二进制，避免 Open3D / FlashAttention 单文件占用大量内存。
+            import hashlib
             dest.parent.mkdir(parents=True, exist_ok=True)
-            if not dest.exists():
-                dest.write_bytes(payload)
+            if dest.exists():
+                def digest(stream):
+                    result = hashlib.sha256()
+                    for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+                        result.update(chunk)
+                    return result.digest()
+                with dest.open("rb") as left, archive.open(item) as right:
+                    if digest(left) != digest(right):
+                        raise RuntimeError(f"上游文件冲突: {dest.relative_to(target)}")
+            else:
+                with archive.open(item) as source, dest.open("xb") as out:
+                    shutil.copyfileobj(source, out, length=1024 * 1024)
         return {"distribution": info["Name"], "version": info["Version"],
                 "requires": info.get_all("Requires-Dist", []), "roots": sorted(roots)}
 
