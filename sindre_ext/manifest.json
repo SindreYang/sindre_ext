@@ -33,7 +33,9 @@
     "torch_cluster": "torch_cluster",
     "torch_spline_conv": "torch_spline_conv",
     "xformers": "xformers",
-    "igl": "igl"
+    "igl": "igl",
+    "cumesh": "cumesh",
+    "flex_gemm": "flex_gemm"
   },
   "assets": [
     {

@@ -168,9 +168,11 @@
       "name": "vox2seq",
       "module": "vox2seq",
       "source": {
-        "path": "library/vendor/vox2seq"
+        "repo": "thivy/TRELLIS",
+        "ref": "d1e7adab2ba5d5bea824ae6190339d39b1a78617",
+        "path": "extensions/vox2seq"
       },
-      "blocker": "原 README wheel 的源码版本尚未定位；放入指定目录"
+      "note": "已定位包含 setup.py 的历史 TRELLIS fork；源码一致性与许可待验收"
     },
     {
       "name": "mesh_inpaint_processor",
@@ -183,13 +185,36 @@
       "adapter": "mesh_inpaint"
     },
     {
+      "name": "cumesh",
+      "module": "cumesh",
+      "source": {
+        "repo": "JeffreyXiang/CuMesh",
+        "ref": "12289e1062f0603f2f0d0771b02e1395d247f26f",
+        "path": "."
+      }
+    },
+    {
+      "name": "flex_gemm",
+      "module": "flex_gemm",
+      "source": {
+        "repo": "JeffreyXiang/FlexGEMM",
+        "ref": "6dd94a859c26ee8246888502eada3dd8ad85532e",
+        "path": "."
+      }
+    },
+    {
       "name": "o_voxel",
       "module": "o_voxel",
       "source": {
         "repo": "microsoft/TRELLIS.2",
         "ref": "75fbf0183001ed9876c8dbb35de6b68552ee08bd",
         "path": "o-voxel"
-      }
+      },
+      "requires": [
+        "cumesh",
+        "flex_gemm",
+        "nvdiffrast"
+      ]
     },
     {
       "name": "trellis2_runtime",

@@ -133,6 +133,9 @@ def pack_all(core, built, target, output, scratch):
     records = {}
     for component, wheel in built:
         records[component["name"]] = unpack_wheel(wheel, target, component)
+        module = component["module"].split(".")[0]
+        if not any(p == module or p.startswith(module + ".") for p in records[component["name"]]["roots"]):
+            raise RuntimeError(f"缺少预期导入模块: {component['name']} -> {module}")
     info_dir = next(target.glob("sindre_ext-*.dist-info"))
     meta = info_dir / "METADATA"
     info = Parser().parsestr(meta.read_text(encoding="utf-8"))
@@ -178,9 +181,13 @@ def main():
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=True)
     chosen = set(args.component or [c["name"] for c in COMPONENTS])
-    for component in COMPONENTS:
-        if component["name"] in chosen:
-            chosen.update(component.get("requires", []))
+    while True:
+        previous = set(chosen)
+        for component in COMPONENTS:
+            if component["name"] in chosen:
+                chosen.update(component.get("requires", []))
+        if chosen == previous:
+            break
     report = {}
     with tempfile.TemporaryDirectory(prefix="sindre-ext-build-") as temp:
         scratch = Path(temp)

@@ -360,7 +360,7 @@ uv pip install vllm langchain metagpt llamafactory unsloth
 
 ## 2.0 原生统一 wheel（开发中）
 
-原 README 的命令为历史版本安装参考；新版每种编译环境仅发布一个 sindre_ext wheel，不需要再安装独立的 diso 或 pointops。首批源码集成 pointops、pointops2、pointgroup_ops、diso，尚待真实 CUDA 编译与 GPU 验收。
+原 README 的命令为历史版本安装参考；新版每种编译环境仅发布一个 sindre_ext wheel，不需要再安装独立的 diso 或 pointops。首批直接源码集成 pointops、pointops2、pointgroup_ops、diso；其余扩展通过统一全量构建流程接入，尚待真实 CUDA 编译与 GPU 验收。
 
 ```bash
 git submodule update --init --recursive
@@ -378,4 +378,4 @@ from sindre_ext import diso, pointops, pointops2, pointgroup_ops
 
 ### 全量构建计划
 
-现有 README 的历史安装命令完整保留。全部历史 wheel 家族及 PyG 原生扩展、xformers 已登记为统一构建目标，详见 [全量扩展集成](docs/全量扩展集成.md)。`python scripts/build.py --list` 查看目标；默认全量构建，任一模块失败则不生成正式 wheel。当前属于集成开发阶段，尚非可安装发布版。
+现有 README 的历史安装命令完整保留。全部历史 wheel 家族及 PyG 原生扩展、xformers、CuMesh、FlexGEMM 已登记为 33 个统一构建目标，详见 [全量扩展集成](docs/全量扩展集成.md)。`python scripts/build.py --list` 查看目标；默认全量构建，任一模块失败则不生成正式 wheel。当前属于集成开发阶段，尚非可安装发布版。

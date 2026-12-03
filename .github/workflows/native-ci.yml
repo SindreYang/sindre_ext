@@ -12,7 +12,7 @@ permissions:
 jobs:
   native:
     runs-on: [self-hosted, linux, gpu]
-    timeout-minutes: 90
+    timeout-minutes: 360
     env:
       TORCH_CUDA_ARCH_LIST: ${{ inputs.arch }}
       MAX_JOBS: "4"
@@ -32,6 +32,15 @@ jobs:
           cd "$temp"
           "$temp/venv/bin/python" -I native_smoke.py
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
-          name: sindre-ext-native-wheel
-          path: ${{ runner.temp }}/sindre-ext-${{ github.run_id }}-${{ github.run_attempt }}/sindre_ext-*.whl
+          name: sindre-ext-build-report
+          path: ${{ runner.temp }}/sindre-ext-${{ github.run_id }}-${{ github.run_attempt }}/build-report.json
+      # 未确认第三方再分发许可前，统一 wheel 仅保存在 runner 本地。
+      - name: List local wheel
+        run: ls "${{ runner.temp }}/sindre-ext-${{ github.run_id }}-${{ github.run_attempt }}"
+      # 禁止自动上传含受限组件的 wheel。
+      # - uses: actions/upload-artifact@v4
+      #   with:
+      #     name: sindre-ext-native-wheel
+      #     path: ${{ runner.temp }}/sindre-ext-${{ github.run_id }}-${{ github.run_attempt }}/sindre_ext-*.whl
