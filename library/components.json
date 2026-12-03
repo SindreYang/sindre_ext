@@ -101,56 +101,6 @@
       ]
     },
     {
-      "name": "monai",
-      "module": "monai",
-      "source": {
-        "path": "library/MONAI"
-      },
-      "env": {
-        "BUILD_MONAI": "1",
-        "FORCE_CUDA": "1"
-      }
-    },
-    {
-      "name": "libmesh",
-      "module": "libmesh",
-      "source": {
-        "path": "library/libmesh"
-      }
-    },
-    {
-      "name": "libvoxelize",
-      "module": "libvoxelize",
-      "source": {
-        "path": "library/libvoxelize"
-      }
-    },
-    {
-      "name": "libigl",
-      "module": "igl",
-      "source": {
-        "repo": "libigl/libigl-python-bindings",
-        "ref": "3ad0278739ec7fda96d53cce82c6f3c2ad756657",
-        "path": "."
-      }
-    },
-    {
-      "name": "clip",
-      "module": "clip",
-      "source": {
-        "path": "library/CLIP"
-      }
-    },
-    {
-      "name": "kiui",
-      "module": "kiui",
-      "source": {
-        "repo": "ashawkey/kiuikit",
-        "ref": "fe23032cda633565e32c1fc48457125918ba9460",
-        "path": "."
-      }
-    },
-    {
       "name": "simple_knn",
       "module": "simple_knn",
       "source": {
@@ -168,16 +118,6 @@
         "path": "extensions/vox2seq"
       },
       "note": "已定位包含 setup.py 的历史 TRELLIS fork；源码一致性与许可待验收"
-    },
-    {
-      "name": "mesh_inpaint_processor",
-      "module": "mesh_inpaint_processor",
-      "source": {
-        "repo": "Tencent-Hunyuan/Hunyuan3D-2.1",
-        "ref": "82920d643c0dc2f7bfd7255f45f62d386edfe60c",
-        "path": "hy3dpaint/DifferentiableRenderer"
-      },
-      "adapter": "mesh_inpaint"
     },
     {
       "name": "cumesh",
@@ -222,32 +162,16 @@
       "note": "TRELLIS.2 renderutils upstream"
     },
     {
-      "name": "trellis2_runtime",
-      "module": "trellis2",
-      "source": {
-        "recover_python": true
-      },
-      "note": "历史资产 SHA256 校验、94 个文件恢复及首次重建已通过；真实模块为 trellis2，需最终内容逐一对照与运行验证"
-    },
-    {
       "name": "MinkowskiEngine",
       "module": "MinkowskiEngine",
       "source": {
         "path": "library/ManualBuild/MinkowskiEngine"
       },
       "env": {
-        "FORCE_CUDA": "1"
-      }
-    },
-    {
-      "name": "open3d",
-      "module": "open3d",
-      "source": {
-        "repo": "isl-org/Open3D",
-        "ref": "2ce4f7e0270a53694e2be651496313256e453c89",
-        "path": "."
+        "FORCE_CUDA": "1",
+        "MINKOWSKI_BLAS": "openblas"
       },
-      "adapter": "open3d"
+      "build_cache_key": "python312-torch27-cu128-blas-v2"
     },
     {
       "name": "pyg_lib",

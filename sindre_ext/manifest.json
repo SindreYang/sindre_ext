@@ -14,26 +14,16 @@
     "pointnet2_ops": "pointnet2_ops",
     "cumm": "cumm",
     "spconv": "spconv",
-    "monai": "monai",
-    "libmesh": "libmesh",
-    "libvoxelize": "libvoxelize",
-    "libigl": "igl",
-    "clip": "clip",
-    "kiui": "kiui",
     "simple_knn": "simple_knn",
     "vox2seq": "vox2seq",
-    "mesh_inpaint_processor": "mesh_inpaint_processor",
     "o_voxel": "o_voxel",
-    "trellis2_runtime": "trellis2",
     "MinkowskiEngine": "MinkowskiEngine",
-    "open3d": "open3d",
     "pyg_lib": "pyg_lib",
     "torch_scatter": "torch_scatter",
     "torch_sparse": "torch_sparse",
     "torch_cluster": "torch_cluster",
     "torch_spline_conv": "torch_spline_conv",
     "xformers": "xformers",
-    "igl": "igl",
     "cumesh": "cumesh",
     "flex_gemm": "flex_gemm",
     "nvdiffrec": "nvdiffrec_render",
@@ -463,5 +453,52 @@
       "kind": "archive",
       "environment": null
     }
-  ]
+  ],
+  "external_components": {
+    "monai": {
+      "module": "monai",
+      "destination": "official",
+      "reason": "独立医学影像框架，按需官方安装"
+    },
+    "libigl": {
+      "module": "igl",
+      "destination": "official",
+      "reason": "通用 CPU 几何库，官方 wheel"
+    },
+    "open3d": {
+      "module": "open3d",
+      "destination": "official",
+      "reason": "独立三维框架，Linux 官方 CUDA wheel；Torch 算子 ABI 单独核对"
+    },
+    "clip": {
+      "module": "clip",
+      "destination": "official",
+      "reason": "Python 模型实现"
+    },
+    "kiui": {
+      "module": "kiui",
+      "destination": "official",
+      "reason": "视觉工具包"
+    },
+    "libmesh": {
+      "module": "libmesh",
+      "destination": "sindre_bind",
+      "reason": "CPU/Cython 网格算法，迁移候选"
+    },
+    "libvoxelize": {
+      "module": "libvoxelize",
+      "destination": "sindre_bind",
+      "reason": "CPU/Cython 体素化算法，迁移候选"
+    },
+    "mesh_inpaint_processor": {
+      "module": "mesh_inpaint_processor",
+      "destination": "sindre_bind",
+      "reason": "CPU/pybind11 网格修补，迁移候选"
+    },
+    "trellis2_runtime": {
+      "module": "trellis2",
+      "destination": "standalone",
+      "reason": "纯 Python 模型运行封装，保留历史恢复工具"
+    }
+  }
 }

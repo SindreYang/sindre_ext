@@ -81,16 +81,6 @@ def build_component(component, scratch, dependency_path):
     if name in ("spconv", "cumm"):
         import torch
         env["CUMM_CUDA_VERSION"] = torch.version.cuda
-    if component.get("adapter") == "mesh_inpaint":
-        # 上游只提供 C++ 文件；创建临时 pybind11 构建入口。
-        adapter = scratch / "mesh_inpaint"
-        adapter.mkdir()
-        shutil.copy2(src / "mesh_inpaint_processor.cpp", adapter)
-        (adapter / "setup.py").write_text(
-            'from setuptools import setup\nfrom pybind11.setup_helpers import Pybind11Extension\n'
-            'setup(name="mesh_inpaint_processor",version="1.0.0",ext_modules=[Pybind11Extension("mesh_inpaint_processor",["mesh_inpaint_processor.cpp"],cxx_std=17)])\n',
-            encoding="utf-8")
-        src = adapter
     if component.get("adapter") == "bitsandbytes":
         import torch
         cuda = torch.version.cuda
@@ -112,20 +102,8 @@ def build_component(component, scratch, dependency_path):
         for suffix in ("cpu", "cuda"+cuda.replace(".", "")):
             if not any(p.suffix in (".so", ".dll") for p in package.glob("libbitsandbytes_"+suffix+".*")):
                 raise RuntimeError("缺少 bitsandbytes 动态库: "+suffix)
-    if component.get("adapter") == "open3d":
-        build = scratch / "open3d-build"
-        run(["cmake", "-S", str(src), "-B", str(build), "-DBUILD_CUDA_MODULE=ON",
-             "-DBUILD_PYTHON_MODULE=ON", "-DBUILD_GUI=OFF", "-DBUILD_UNIT_TESTS=OFF",
-             "-DBUILD_EXAMPLES=OFF", "-DCMAKE_BUILD_TYPE=Release",
-             "-DPython3_EXECUTABLE=" + sys.executable], env=env)
-        run(["cmake", "--build", str(build), "--target", "pip-package", "--config", "Release"], env=env)
-        found = list(build.rglob("open3d-*.whl"))
-        if len(found) != 1:
-            raise RuntimeError(f"Open3D wheel 数量异常: {found}")
-        shutil.copy2(found[0], output)
-    else:
-        run([sys.executable, "-m", "pip", "wheel", "--no-deps", "--no-build-isolation",
-             "--no-cache-dir", "--no-binary", ":all:", "--wheel-dir", str(output), str(src)], env=env)
+    run([sys.executable, "-m", "pip", "wheel", "--no-deps", "--no-build-isolation",
+         "--no-cache-dir", "--no-binary", ":all:", "--wheel-dir", str(output), str(src)], env=env)
     wheels = list(output.glob("*.whl"))
     if len(wheels) != 1:
         raise RuntimeError(f"{name}: 预期单一临时构建产物")
@@ -288,21 +266,6 @@ def main():
         temp.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
         temp.replace(output / "build-report.json")
 
-    legacy_cache_dirs = []
-    if cache is not None:
-        # 迁移此前按 Git commit 分桶的缓存；只有环境指纹完全一致才复用。
-        for candidate in args.cache_dir.resolve().iterdir():
-            env_file = candidate / "environment.json"
-            if not candidate.is_dir() or candidate == cache or not env_file.is_file():
-                continue
-            try:
-                old_fingerprint = json.loads(env_file.read_text(encoding="utf-8"))
-                old_fingerprint.pop("revision", None)
-                if old_fingerprint == fingerprint:
-                    legacy_cache_dirs.append(candidate)
-            except (OSError, ValueError):
-                continue
-
     def tree_digest(paths):
         """对本地源码树生成稳定摘要，供跨提交复用未变化的组件 wheel。"""
         import hashlib
@@ -329,6 +292,9 @@ def main():
             identity["local_source_sha256"] = tree_digest([local_source])
         if source.get("recover_python"):
             identity["manifest_sha256"] = tree_digest([ROOT / "sindre_ext" / "manifest.json"])
+        if component.get("requires"):
+            dependencies = {c["name"]: c for c in COMPONENTS}
+            identity["dependencies"] = [component_identity(dependencies[name]) for name in component["requires"]]
         return identity
 
     def cached(name, builder, identity):
@@ -344,16 +310,6 @@ def main():
                 return digest.hexdigest()
         identity_key = hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()
         folder = cache / name / identity_key
-        if not folder.exists():
-            for legacy_root in legacy_cache_dirs:
-                old_folder = legacy_root / name
-                old_wheels = list(old_folder.glob("*.whl")) if old_folder.is_dir() else []
-                old_checksum = old_folder / "sha256.txt"
-                if len(old_wheels) == 1 and old_checksum.is_file() and sha(old_wheels[0]) == old_checksum.read_text().strip():
-                    folder.parent.mkdir(parents=True, exist_ok=True)
-                    shutil.copytree(old_folder, folder)
-                    print("Migrated verified wheel cache:", name, flush=True)
-                    break
         folder.mkdir(parents=True, exist_ok=True)
         candidates = list(folder.glob("*.whl"))
         checksum = folder / "sha256.txt"

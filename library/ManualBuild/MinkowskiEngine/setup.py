@@ -42,7 +42,7 @@ Additional arguments:
 """
 import sys
 import sys,os
-os.environ["TORCH_CUDA_ARCH_LIST"] = "7.5;8.6;8.9;12.0"
+os.environ.setdefault("TORCH_CUDA_ARCH_LIST", "8.9")
 if sys.version_info < (3, 8):
     sys.stdout.write(
         "Minkowski Engine requires Python 3.6 or higher. Please use anaconda https://www.anaconda.com/distribution/ for an isolated python environment.\n"
@@ -120,12 +120,12 @@ def _argparse(pattern, argv, is_flag=True, is_list=False):
                 return arr[0].split("=")[1], argv
 
 
-run_command("rm", "-rf", "build")
-run_command("pip", "uninstall", "MinkowskiEngine", "-y")
+# 构建入口不得删除构建缓存或卸载调用者已有的 Python 包。
 
 # For cpu only build
 CPU_ONLY, argv = _argparse("--cpu_only", argv)
 FORCE_CUDA, argv = _argparse("--force_cuda", argv)
+FORCE_CUDA = FORCE_CUDA or os.environ.get("FORCE_CUDA") == "1"
 if not torch.cuda.is_available() and not FORCE_CUDA:
     warnings.warn(
         "torch.cuda.is_available() is False. MinkowskiEngine will compile with CPU_ONLY. Please use `--force_cuda` to compile with CUDA."
@@ -141,6 +141,7 @@ if FORCE_CUDA:
 # args with return value
 CUDA_HOME, argv = _argparse("--cuda_home", argv, False)
 BLAS, argv = _argparse("--blas", argv, False)
+BLAS = BLAS or os.environ.get("MINKOWSKI_BLAS", "openblas")
 BLAS_INCLUDE_DIRS, argv = _argparse("--blas_include_dirs", argv, False, is_list=True)
 BLAS_LIBRARY_DIRS, argv = _argparse("--blas_library_dirs", argv, False, is_list=True)
 MAX_COMPILATION_THREADS = 12
@@ -196,26 +197,7 @@ if not (BLAS is False):  # False only when not set, str otherwise
     if not (BLAS_INCLUDE_DIRS is False):
         include_dirs += BLAS_INCLUDE_DIRS
     if not (BLAS_LIBRARY_DIRS is False):
-        extra_link_args += [f"-Wl,-rpath,{BLAS_LIBRARY_DIRS}"]
-else:
-    # find the default BLAS library
-    import numpy.distutils.system_info as sysinfo
-
-    # Search blas in this order
-    for blas in BLAS_LIST:
-        if "libraries" in sysinfo.get_info(blas):
-            BLAS = blas
-            libraries += sysinfo.get_info(blas)["libraries"]
-            break
-    else:
-        # BLAS not found
-        raise ImportError(
-            ' \
-\nBLAS not found from numpy.distutils.system_info.get_info. \
-\nPlease specify BLAS with: python setup.py install --blas=openblas" \
-\nfor more information, please visit https://github.com/NVIDIA/MinkowskiEngine/wiki/Installation'
-        )
-
+        extra_link_args.extend(f"-L{path}" for path in BLAS_LIBRARY_DIRS)
 print(f"\nUsing BLAS={BLAS}")
 
 # The Ninja cannot compile the files that have the same name with different
@@ -329,6 +311,7 @@ ext_modules = [
             'nvcc': NVCC_FLAGS + ['-DNVTX_DISABLE'],
          },
          libraries=libraries,
+         extra_link_args=extra_link_args,
      ),
  ]
 

@@ -9,7 +9,7 @@ permissions:
   contents: read
 concurrency:
   group: sindre-ext-local-gpu
-  cancel-in-progress: false
+  cancel-in-progress: ${{ contains(github.event.head_commit.message, '[restart-native]') }}
 jobs:
   native:
     runs-on: [self-hosted, linux]
@@ -21,8 +21,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          submodules: recursive
+          submodules: false
           persist-credentials: false
+      - name: Initialize retained native submodules
+        run: git submodule update --init --recursive library/pytorch3d library/flash-attention library/diso
       - name: Detect existing CUDA environment and build
         shell: bash
         run: bash scripts/runner_build.sh

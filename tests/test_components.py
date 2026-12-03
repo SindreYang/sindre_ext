@@ -16,7 +16,14 @@ class ComponentTest(unittest.TestCase):
         manifest = json.loads((ROOT / "sindre_ext/manifest.json").read_text(encoding="utf-8"))
         names = {canonicalize_name(c["name"]) for c in components}
         self.assertEqual(len(names), len(components))
-        self.assertEqual(len(components), 35)
+        self.assertEqual(len(components), 26)
+        external = manifest["external_components"]
+        self.assertEqual(len(external), 9)
+        self.assertEqual(set(manifest["extensions"]), {c["name"] for c in components})
+        self.assertFalse(names & {canonicalize_name(name) for name in external})
+        self.assertNotIn("igl", manifest["extensions"])
+        for component in components:
+            self.assertTrue(set(component.get("requires", [])) <= {c["name"] for c in components})
         self.assertEqual(manifest['extensions']['nvdiffrec'], 'nvdiffrec_render')
         self.assertEqual(manifest['extensions']['bitsandbytes'], 'bitsandbytes')
         for asset in manifest["assets"]:
@@ -24,7 +31,7 @@ class ComponentTest(unittest.TestCase):
                 dist = canonicalize_name(parse_wheel_filename(asset["name"])[0])
                 if dist.startswith(("spconv-cu", "cumm-cu")):
                     dist = dist.split("-cu")[0]
-                self.assertIn(dist, names)
+                self.assertIn(dist, names | {canonicalize_name(name) for name in external})
         for component in components:
             self.assertEqual(manifest["extensions"][component["name"]], component["module"])
             if "repo" in component["source"]:

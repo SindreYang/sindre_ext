@@ -42,7 +42,7 @@ def __getattr__(name):
         if not records_path.is_file():
             raise ImportError(f"{name} 未集成到当前 wheel")
         records = json.loads(records_path.read_text(encoding="utf-8"))
-        record = records.get("libigl" if name == "igl" else name)
+        record = records.get(name)
         if not record:
             raise ImportError(f"{name} 未集成到当前 wheel")
         # 不接受来自其他环境或源码目录的同名扩展。
