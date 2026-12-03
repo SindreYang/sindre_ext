@@ -28,7 +28,13 @@ if rc.is_file():
             print(path / "bin/python")
 PY
 )
-candidates=("${rc_venvs[@]}" /home/elos/ai/.venv/bin/python /home/elos/project/ai/.venv/bin/python)
+# 只搜索 elos 自有目录，不进入缓存、Git、模型数据和 runner 工作树。
+mapfile -t found_venvs < <(find /home/elos -maxdepth 6 \( -name .cache -o -name .git -o -name _work -o -name node_modules -o -name datasets -o -name .build-env \) -prune -o -iname ai -type d -print 2>/dev/null | while IFS= read -r dir; do
+  if [[ -x "$dir/.venv/bin/python" ]]; then printf '%s\n' "$dir/.venv/bin/python"; fi
+done)
+candidates=("${rc_venvs[@]}" /home/elos/ai/.venv/bin/python /home/elos/project/ai/.venv/bin/python "${found_venvs[@]}")
+echo "AI venv filesystem candidates:"
+printf '  %s\n' "${found_venvs[@]}"
 echo "AI venv paths extracted from .bashrc:"
 printf '  %s\n' "${rc_venvs[@]}"
 py=""
