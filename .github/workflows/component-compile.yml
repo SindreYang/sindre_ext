@@ -9,11 +9,11 @@ on:
       batch:
         type: choice
         options: [first, second, third, runtime, all, diff_gaussian]
-        default: diff_gaussian
+        default: third
 permissions:
   contents: read
 concurrency:
-  group: component-compile-${{ github.ref }}-${{ github.sha }}-${{ inputs.batch || 'diff_gaussian' }}
+  group: component-compile-${{ github.ref }}-${{ github.sha }}-${{ inputs.batch || 'third' }}
   cancel-in-progress: false
 jobs:
   select:
@@ -24,7 +24,7 @@ jobs:
       - uses: actions/checkout@v4
       - id: select
         env:
-          BATCH: ${{ inputs.batch || 'second' }}
+          BATCH: ${{ inputs.batch || 'third' }}
         run: |
           python - <<'PY'
           import json, os
