@@ -82,6 +82,44 @@ def build_component(component, scratch, dependency_path):
         import torch
         env["CUMM_CUDA_VERSION"] = torch.version.cuda
         env["CUMM_CUDA_ARCH_LIST"] = env["TORCH_CUDA_ARCH_LIST"]
+        # pip 后端可能优先导入调用者已有的 cumm/spconv；固定当前源码与临时依赖。
+        env["PYTHONPATH"] = os.pathsep.join([str(src), env["PYTHONPATH"]])
+        setup = src / "setup.py"
+        source = setup.read_text(encoding="utf-8")
+        anchor = "sys.path.append(str(Path(__file__).parent))"
+        if anchor not in source:
+            raise RuntimeError(f"{name}: 上游源码导入入口已变化")
+        setup.write_text(source.replace(anchor, "sys.path.insert(0, str(Path(__file__).resolve().parent))", 1), encoding="utf-8")
+        if name == "cumm":
+            headers = src / "include"
+            constants = src / "cumm/constants.py"
+            source = constants.read_text(encoding="utf-8")
+            start = source.index("TENSORVIEW_INCLUDE_PATH = _TENSORVIEW_INCLUDE_PATHS[0]")
+            end = source.index("TENSORVIEW_LIBCUDACXX_PATH =", start)
+            source = source[:start] + (
+                'TENSORVIEW_INCLUDE_PATH = next((str(p) for p in (PACKAGE_ROOT / "include", PACKAGE_ROOT.parent / "include") '
+                'if (p / "tensorview/core/all.h").is_file()), "")\n'
+                'TENSORVIEW_INCLUDE_PATH = os.getenv("CUMM_INCLUDE_PATH", TENSORVIEW_INCLUDE_PATH)\n'
+                'if not TENSORVIEW_INCLUDE_PATH or not (Path(TENSORVIEW_INCLUDE_PATH) / "tensorview/core/all.h").is_file():\n'
+                '    raise RuntimeError("TensorView headers not found")\n'
+            ) + source[end:]
+            constants.write_text(source, encoding="utf-8")
+        else:
+            headers = dependency_path / "cumm/include"
+            if not (dependency_path / "cumm/__init__.py").is_file():
+                raise RuntimeError("spconv 缺少本轮构建的 cumm 包")
+        if not (headers / "tensorview/core/all.h").is_file() or not (headers / "tensorview/pybind_utils.h").is_file():
+            raise RuntimeError(f"{name}: 缺少指定 TensorView 头文件: {headers}")
+        env["CUMM_INCLUDE_PATH"] = str(headers)
+        print(f"{name}: TensorView headers = {headers}", flush=True)
+        if name == "spconv":
+            run([sys.executable, "-c",
+                 "from pathlib import Path; import cumm,sys; from packaging.version import Version; "
+                 "assert Path(cumm.__file__).resolve().is_relative_to(Path(sys.argv[1]).resolve()), cumm.__file__; "
+                 "assert Version('0.7.11') <= Version(cumm.__version__) < Version('0.8.0'), cumm.__version__; "
+                 "print('Verified build dependency:', cumm.__file__, cumm.__version__)",
+                 str(dependency_path)], env=env, cwd=src)
+
     if component.get("adapter") == "bitsandbytes":
         import torch
         cuda = torch.version.cuda
@@ -118,6 +156,10 @@ def build_component(component, scratch, dependency_path):
         with zipfile.ZipFile(wheels[0]) as archive:
             if not any(p.startswith(name + "/core_cc") and p.endswith((".so", ".pyd")) for p in archive.namelist()):
                 raise RuntimeError(f"{name}: wheel 缺少预编译 core_cc 原生模块")
+            if name == "cumm":
+                for header in ("tensorview/core/all.h", "tensorview/pybind_utils.h"):
+                    if "cumm/include/" + header not in archive.namelist():
+                        raise RuntimeError(f"cumm wheel 缺少运行时头文件: {header}")
     # 诊断构建也验证真实模块根与平台标签，避免空壳 wheel 被记为成功。
     with tempfile.TemporaryDirectory(dir=scratch) as audit:
         metadata = unpack_wheel(wheels[0], Path(audit), component)

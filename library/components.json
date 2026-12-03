@@ -84,13 +84,14 @@
       "module": "cumm",
       "source": {
         "repo": "FindDefinition/cumm",
-        "ref": "d971d02a0b29b7e6da46186564f37bde77b99dcc",
+        "ref": "4dedaf43ff801e417c60c6bd7536a29d83d29ee0",
         "path": "."
       },
       "env": {
         "CUMM_DISABLE_JIT": "1"
       },
-      "build_cache_key": "aot-core-cc-cu128-v1"
+      "build_cache_key": "aot-isolated-tensorview-v2",
+      "note": "v0.7.13 matches spconv 2.3.8 requirement >=0.7.11,<0.8.0"
     },
     {
       "name": "spconv",
@@ -107,7 +108,7 @@
         "CUMM_DISABLE_JIT": "1",
         "SPCONV_DISABLE_JIT": "1"
       },
-      "build_cache_key": "aot-core-cc-cu128-v1"
+      "build_cache_key": "aot-isolated-tensorview-v2"
     },
     {
       "name": "simple_knn",
