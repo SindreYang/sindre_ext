@@ -63,11 +63,21 @@ export CUMM_DISABLE_JIT=1 SPCONV_DISABLE_JIT=1
 export CUMM_CUDA_VERSION=12.8 CUMM_CUDA_ARCH_LIST="$TORCH_CUDA_ARCH_LIST"
 # 独立进程测试两张相同计算能力的 GPU，不修改用户环境。
 unset CUMM_INCLUDE_PATH
+# 禁止测试修改用户的 FlexGEMM 自动调优缓存。
+export FLEX_GEMM_USE_AUTOTUNE_CACHE=0 FLEX_GEMM_AUTOSAVE_AUTOTUNE_CACHE=0
+export FLEX_GEMM_AUTOTUNE_CACHE_PATH="$out/flex_gemm-autotune.json"
+export TORCH_EXTENSIONS_DIR="$out/torch-extensions"
+gpu_failed=0
 for device in 0 1; do
   if ! CUDA_VISIBLE_DEVICES="$device" "$py" -c 'import torch; assert torch.cuda.is_available() and torch.cuda.get_device_capability()==(8,9)'; then
     echo "::error::预期 GPU $device 不可用或架构不匹配"
-    exit 1
+    gpu_failed=1
+    continue
   fi
   echo "GPU smoke device=$device"
-  CUDA_VISIBLE_DEVICES="$device" PYTHONPATH="$testdir:$runtime_deps:$deps" "$py" -P native_smoke.py
+  if ! CUDA_VISIBLE_DEVICES="$device" PYTHONPATH="$testdir:$runtime_deps:$deps" "$py" -P native_smoke.py; then
+    echo "::error::GPU $device smoke failed"
+    gpu_failed=1
+  fi
 done
+exit "$gpu_failed"

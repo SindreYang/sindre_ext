@@ -4,6 +4,64 @@ import torch
 import sindre_ext
 
 
+def check_geometry():
+    """检查重点三维扩展的真实 CUDA 运算和可微渲染。"""
+    from sindre_ext import cumesh, flex_gemm, o_voxel
+    from nvdiffrast import torch as dr
+    from simple_knn import _C as knn
+    from o_voxel.serialize import encode_seq, decode_seq
+
+    # CuMesh: 单位正方形的两个三角形有 5 条边，法线为 +Z。
+    vertices = torch.tensor([[0., 0., 0.], [1., 0., 0.], [1., 1., 0.], [0., 1., 0.]], device="cuda")
+    faces = torch.tensor([[0, 1, 2], [0, 2, 3]], dtype=torch.int32, device="cuda")
+    mesh = cumesh.CuMesh()
+    mesh.init(vertices, faces)
+    mesh.compute_face_normals()
+    mesh.get_edges()
+    assert mesh.num_vertices == 4 and mesh.num_faces == 2 and mesh.num_edges == 5
+    normals = mesh.read_face_normals()
+    torch.testing.assert_close(normals, torch.tensor([[0., 0., 1.], [0., 0., 1.]], device="cuda"))
+    torch.cuda.synchronize()
+    print("OP PASS cumesh normals and edges", flush=True)
+
+    # O-Voxel 与 FlexGEMM: Morton/Hilbert 序列必须无损往返。
+    coords = torch.tensor([[0, 0, 0], [1, 2, 3], [7, 4, 1], [9, 8, 7], [31, 31, 31]],
+                          dtype=torch.int32, device="cuda")
+    batched = torch.cat([torch.zeros((len(coords), 1), dtype=torch.int32, device="cuda"), coords], dim=1)
+    shape = torch.Size([1, 1, 32, 32, 32])
+    for mode in ("z_order", "hilbert"):
+        code = encode_seq(coords, mode=mode)
+        recovered = decode_seq(code, mode=mode)
+        torch.testing.assert_close(recovered.to(torch.int32), coords)
+        code = flex_gemm.ops.serialize.encode_seq(batched, shape, mode=mode)
+        recovered = flex_gemm.ops.serialize.decode_seq(code, shape, mode=mode)
+        torch.testing.assert_close(recovered.to(torch.int32), batched)
+    torch.cuda.synchronize()
+    print("OP PASS o_voxel and flex_gemm coordinate roundtrip", flush=True)
+
+    # simple_knn: 四个单位正方形顶点的三个邻点平方距离均值为 4/3。
+    distances = knn.distCUDA2(vertices.contiguous())
+    torch.testing.assert_close(distances, torch.full((4,), 4. / 3., device="cuda"), atol=1e-5, rtol=1e-5)
+    torch.cuda.synchronize()
+    print("OP PASS simple_knn distance", flush=True)
+
+    # nvdiffrast: 真正执行光栅化与顶点属性插值反向传播。
+    pos = torch.tensor([[[-0.8, -0.8, 0., 1.], [0.8, -0.8, 0., 1.], [0., 0.8, 0., 1.]]],
+                       dtype=torch.float32, device="cuda", requires_grad=True)
+    tri = torch.tensor([[0, 1, 2]], dtype=torch.int32, device="cuda")
+    attr = torch.tensor([[[1., 0.], [0., 1.], [0.5, 0.5]]], device="cuda", requires_grad=True)
+    ctx = dr.RasterizeCudaContext(device=torch.device("cuda"))
+    rast, _ = dr.rasterize(ctx, pos, tri, resolution=[32, 32])
+    mask = rast[..., 3] > 0
+    assert mask.any() and (~mask).any()
+    image, _ = dr.interpolate(attr, rast, tri)
+    image.square().sum().backward()
+    assert attr.grad is not None and torch.isfinite(attr.grad).all() and attr.grad.abs().sum() > 0
+    assert pos.grad is not None and torch.isfinite(pos.grad).all()
+    torch.cuda.synchronize()
+    print("OP PASS nvdiffrast rasterize and interpolate backward", flush=True)
+
+
 def main():
     """验证内部模块归属及至少一个可微网格生成操作。"""
     if not torch.cuda.is_available():
@@ -67,6 +125,7 @@ def main():
     result.sum().backward()
     torch.cuda.synchronize()
     assert features.grad is not None and torch.isfinite(features.grad).all()
+    check_geometry()
     print("CUDA native smoke passed", flush=True)
 
 
