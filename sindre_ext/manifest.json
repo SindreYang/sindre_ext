@@ -24,7 +24,7 @@
     "vox2seq": "vox2seq",
     "mesh_inpaint_processor": "mesh_inpaint_processor",
     "o_voxel": "o_voxel",
-    "trellis2_runtime": "trellis2_runtime",
+    "trellis2_runtime": "trellis2",
     "MinkowskiEngine": "MinkowskiEngine",
     "open3d": "open3d",
     "pyg_lib": "pyg_lib",

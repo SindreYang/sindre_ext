@@ -76,7 +76,12 @@ def recover(target, *, archive_path=None):
                 dest = target / path
                 dest.parent.mkdir(parents=True, exist_ok=True)
                 dest.write_bytes(payload)
-            packages = sorted({str(p.parent).replace("/", ".").replace("\\", ".") for p in files if p.name == "__init__.py"})
+            # 包括 PEP 420 namespace 子包，避免遗漏没有 __init__.py 的模块目录。
+            package_dirs = set()
+            for path in files:
+                if path.suffix == ".py" and len(path.parts) > 1:
+                    package_dirs.update(path.parents)
+            packages = sorted(".".join(p.parts) for p in package_dirs if p.parts)
             modules = sorted(p.stem for p in files if len(p.parts) == 1 and p.suffix == ".py")
             package_data = {}
             for path in files:
@@ -99,9 +104,34 @@ def recover(target, *, archive_path=None):
     return target
 
 
+def verify(source, wheel_path):
+    """逐文件核对重新构建的 wheel 与恢复的 Python 源码及资源。"""
+    source = Path(source)
+    expected = {
+        p.relative_to(source).as_posix(): p.read_bytes()
+        for p in source.rglob("*")
+        if p.is_file() and p.relative_to(source).parts[0] not in ("build", "upstream_licenses")
+        and not p.relative_to(source).parts[0].endswith(".egg-info")
+        and p.relative_to(source).as_posix() != "setup.py"
+    }
+    with zipfile.ZipFile(wheel_path) as archive:
+        actual = {n: archive.read(n) for n in archive.namelist()
+                  if not n.endswith("/") and not n.split("/")[0].endswith(".dist-info")}
+    missing = sorted(set(expected) - set(actual))
+    extra = sorted(set(actual) - set(expected))
+    changed = sorted(n for n in expected.keys() & actual.keys() if expected[n] != actual[n])
+    if missing or extra or changed:
+        raise RuntimeError(f"runtime 重建内容不一致: missing={missing}, extra={extra}, changed={changed}")
+    print(f"runtime payload verified: {len(expected)} files")
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("target", type=Path)
     parser.add_argument("--archive", type=Path)
+    parser.add_argument("--verify", type=Path)
     args = parser.parse_args()
-    recover(args.target, archive_path=args.archive)
+    if args.verify:
+        verify(args.target, args.verify)
+    else:
+        recover(args.target, archive_path=args.archive)

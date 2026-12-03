@@ -218,11 +218,11 @@
     },
     {
       "name": "trellis2_runtime",
-      "module": "trellis2_runtime",
+      "module": "trellis2",
       "source": {
         "recover_python": true
       },
-      "note": "从固定 SHA256 历史纯 Python wheel 恢复源码及数据，重新从源码构建；不使用历史原生二进制，实际包根由审计确认"
+      "note": "历史资产 SHA256 校验、94 个文件恢复及首次重建已通过；真实模块为 trellis2，需最终内容逐一对照与运行验证"
     },
     {
       "name": "MinkowskiEngine",

@@ -18,4 +18,5 @@ jobs:
       - run: python -m pip install setuptools wheel packaging
       - run: python scripts/recover_runtime.py "$RUNNER_TEMP/runtime-source"
       - run: python -m pip wheel --no-deps --no-build-isolation "$RUNNER_TEMP/runtime-source" -w "$RUNNER_TEMP/runtime-wheel"
+      - run: python scripts/recover_runtime.py "$RUNNER_TEMP/runtime-source" --verify "$RUNNER_TEMP"/runtime-wheel/*.whl
       - run: python -m zipfile -l "$RUNNER_TEMP"/runtime-wheel/*.whl
