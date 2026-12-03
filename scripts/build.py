@@ -54,6 +54,22 @@ def build_component(component, scratch, dependency_path):
     env = os.environ.copy()
     env.update(component.get("env", {}))
     env["PYTHONPATH"] = os.pathsep.join(filter(None, [str(dependency_path), env.get("PYTHONPATH")]))
+    if name == "pointnet2_ops":
+        setup_file = src / "setup.py"
+        text = setup_file.read_text(encoding="utf-8")
+        old = 'os.environ["TORCH_CUDA_ARCH_LIST"] = "3.7+PTX;5.0;6.0;6.1;6.2;7.0;7.5"'
+        if old not in text:
+            raise RuntimeError("PointNet2 上游架构配置已改变，请复核补丁")
+        setup_file.write_text(text.replace(old, 'assert os.environ.get("TORCH_CUDA_ARCH_LIST")'), encoding="utf-8")
+    if name == "nvdiffrec" and sys.platform.startswith("linux"):
+        from torch.utils.cpp_extension import CUDA_HOME
+        if CUDA_HOME:
+            stubs = Path(CUDA_HOME) / "lib64/stubs"
+            if not stubs.is_dir():
+                stubs = Path(CUDA_HOME) / "targets/x86_64-linux/lib/stubs"
+            if stubs.is_dir():
+                # 仅构建时链接 driver stub，绝不放入运行时 LD_LIBRARY_PATH 或 wheel。
+                env["LIBRARY_PATH"] = os.pathsep.join(filter(None, [env.get("LIBRARY_PATH"), str(stubs)]))
     if name in ("spconv", "cumm"):
         import torch
         env["CUMM_CUDA_VERSION"] = torch.version.cuda
@@ -219,6 +235,7 @@ def main():
     parser.add_argument("--output", type=Path, default=ROOT / "wheels" / "unified")
     parser.add_argument("--component", action="append", choices=[x["name"] for x in COMPONENTS])
     parser.add_argument("--list", action="store_true")
+    parser.add_argument("--cache-dir", type=Path, help="当前构建提交与环境隔离的本地中间产物缓存")
     args = parser.parse_args()
     if args.list:
         for component in COMPONENTS:
@@ -235,7 +252,64 @@ def main():
         if chosen == previous:
             break
     report = {}
-    with tempfile.TemporaryDirectory(prefix="sindre-ext-build-") as temp:
+    cache = None
+    if args.cache_dir:
+        import hashlib
+        import platform
+        import torch
+        import sysconfig
+        from importlib.metadata import distributions
+        revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
+        dirty = subprocess.check_output(["git", "status", "--porcelain", "--untracked-files=no"], cwd=ROOT, text=True)
+        if dirty.strip():
+            raise RuntimeError("使用缓存必须从干净 Git checkout 构建")
+        packages = sorted((dist.metadata["Name"], dist.version) for dist in distributions() if dist.metadata["Name"])
+        fingerprint = {"revision": revision, "python": sys.version, "platform": platform.platform(),
+                       "torch": str(torch.__version__), "cuda": torch.version.cuda,
+                       "abi": torch.compiled_with_cxx11_abi(), "soabi": sysconfig.get_config_var("SOABI"),
+                       "arch": os.environ.get("TORCH_CUDA_ARCH_LIST"), "packages": packages,
+                       "build_env": {k: os.environ.get(k) for k in ("CC", "CXX", "CUDA_HOME", "CFLAGS", "CXXFLAGS", "LDFLAGS", "NVCC_FLAGS")},
+                       "nvcc": subprocess.check_output([str(Path(os.environ["CUDA_HOME"])/"bin/nvcc"), "--version"], text=True)}
+        key = hashlib.sha256(json.dumps(fingerprint, sort_keys=True).encode()).hexdigest()
+        cache = args.cache_dir.resolve() / key
+        cache.mkdir(parents=True, exist_ok=True)
+        (cache / "environment.json").write_text(json.dumps(fingerprint, indent=2), encoding="utf-8")
+
+    def save_report():
+        """每个组件结束后持久化实际进度。"""
+        temp = output / "build-report.json.tmp"
+        temp.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+        temp.replace(output / "build-report.json")
+
+    def cached(name, builder):
+        """仅复用同提交同环境且摘要一致的本地构建产物。"""
+        if cache is None:
+            return builder()
+        import hashlib
+        def sha(path):
+            with path.open("rb") as stream:
+                digest = hashlib.sha256()
+                for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+                    digest.update(chunk)
+                return digest.hexdigest()
+        folder = cache / name
+        folder.mkdir(exist_ok=True)
+        candidates = list(folder.glob("*.whl"))
+        checksum = folder / "sha256.txt"
+        if len(candidates) == 1 and checksum.is_file() and sha(candidates[0]) == checksum.read_text().strip():
+            print("Reusing verified local wheel:", candidates[0], flush=True)
+            return candidates[0]
+        wheel = builder()
+        for path in candidates:
+            path.unlink()
+        dest = folder / wheel.name
+        tmp = folder / (wheel.name + ".tmp")
+        shutil.copy2(wheel, tmp)
+        tmp.replace(dest)
+        checksum.write_text(sha(dest), encoding="utf-8")
+        return dest
+
+    with tempfile.TemporaryDirectory(prefix="sindre-ext-build-", dir=output) as temp:
         scratch = Path(temp)
         dependency_path = scratch / "build-dependencies"
         dependency_path.mkdir()
@@ -249,12 +323,14 @@ def main():
                 core_output.mkdir()
                 core_env = os.environ.copy()
                 core_env["SINDRE_EXT_CORE_COMPONENTS"] = ",".join(selected_core)
-                run([sys.executable, "-m", "pip", "wheel", "--no-deps", "--no-build-isolation",
-                     "--no-cache-dir", "--wheel-dir", str(core_output), str(ROOT)], env=core_env)
-                wheels = list(core_output.glob("sindre_ext-*.whl"))
-                if len(wheels) != 1:
-                    raise RuntimeError("核心 wheel 数量错误")
-                core = wheels[0]
+                def build_core():
+                    run([sys.executable, "-m", "pip", "wheel", "--no-deps", "--no-build-isolation",
+                         "--no-cache-dir", "--wheel-dir", str(core_output), str(ROOT)], env=core_env)
+                    wheels = list(core_output.glob("sindre_ext-*.whl"))
+                    if len(wheels) != 1:
+                        raise RuntimeError("核心 wheel 数量错误")
+                    return wheels[0]
+                core = cached("core-"+"-".join(selected_core), build_core)
                 with zipfile.ZipFile(core) as z:
                     for name in selected_core:
                         if not any(p.startswith(f"sindre_ext/{name}/_C") and p.endswith((".so", ".pyd")) for p in z.namelist()):
@@ -262,6 +338,7 @@ def main():
                 report.update({name: {"status": "built"} for name in selected_core})
             except Exception as exc:
                 report.update({name: {"status": "failed", "error": str(exc)} for name in selected_core})
+        save_report()
         for component in COMPONENTS:
             name = component["name"]
             if name not in chosen or component["source"].get("core"):
@@ -269,7 +346,7 @@ def main():
             try:
                 if any(report.get(dep, {}).get("status") != "built" for dep in component.get("requires", [])):
                     raise RuntimeError("构建依赖尚未成功")
-                wheel = build_component(component, scratch, dependency_path)
+                wheel = cached(name, lambda: build_component(component, scratch, dependency_path))
                 # 只将明确声明的构建依赖放入临时环境，避免污染用户环境。
                 if any(name in x.get("requires", []) for x in COMPONENTS):
                     run([sys.executable, "-m", "pip", "install", "--no-deps", "--target", str(dependency_path), str(wheel)])
@@ -278,7 +355,8 @@ def main():
             except Exception as exc:
                 report[name] = {"status": "failed", "error": str(exc)}
                 print(f"{name}: {exc}", file=sys.stderr)
-        (output / "build-report.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+            save_report()
+        save_report()
         if any(x["status"] != "built" for x in report.values()):
             raise SystemExit("部分组件未通过构建；详见 build-report.json，不生成不完整正式 wheel")
         if args.component:
