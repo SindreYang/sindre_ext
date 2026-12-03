@@ -378,4 +378,4 @@ from sindre_ext import diso, pointops, pointops2, pointgroup_ops
 
 ### 全量构建计划
 
-现有 README 的历史安装命令完整保留。全部历史 wheel 家族及 PyG 原生扩展、xformers、CuMesh、FlexGEMM 已登记为 33 个统一构建目标，详见 [全量扩展集成](docs/全量扩展集成.md)。`python scripts/build.py --list` 查看目标；默认全量构建，任一模块失败则不生成正式 wheel。当前属于集成开发阶段，尚非可安装发布版。
+现有 README 的历史安装命令完整保留。全部历史 wheel 家族及 PyG 原生扩展、xformers、CuMesh、FlexGEMM、nvdiffrec、bitsandbytes 已登记为 35 个统一构建目标，详见 [全量扩展集成](docs/全量扩展集成.md)。`python scripts/build.py --list` 查看目标；默认全量构建，任一模块失败则不生成正式 wheel。当前属于集成开发阶段，尚非可安装发布版。

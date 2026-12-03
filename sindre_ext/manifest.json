@@ -35,7 +35,9 @@
     "xformers": "xformers",
     "igl": "igl",
     "cumesh": "cumesh",
-    "flex_gemm": "flex_gemm"
+    "flex_gemm": "flex_gemm",
+    "nvdiffrec": "nvdiffrec_render",
+    "bitsandbytes": "bitsandbytes"
   },
   "assets": [
     {

@@ -67,6 +67,27 @@ def build_component(component, scratch, dependency_path):
             'setup(name="mesh_inpaint_processor",version="1.0.0",ext_modules=[Pybind11Extension("mesh_inpaint_processor",["mesh_inpaint_processor.cpp"],cxx_std=17)])\n',
             encoding="utf-8")
         src = adapter
+    if component.get("adapter") == "bitsandbytes":
+        import torch
+        cuda = torch.version.cuda
+        if not cuda or not os.environ.get("TORCH_CUDA_ARCH_LIST"):
+            raise RuntimeError("bitsandbytes 需要 CUDA Torch 与显式架构")
+        arch = os.environ["TORCH_CUDA_ARCH_LIST"].replace(" ", ";").split(";")
+        capabilities = [a.replace("+PTX", "").replace(".", "") for a in arch if a]
+        if not capabilities or not all(a.isdigit() for a in capabilities):
+            raise RuntimeError("bitsandbytes 需要数字 CUDA 架构")
+        for backend in ("cpu", "cuda"):
+            build = scratch / ("bitsandbytes-" + backend)
+            cmd = ["cmake", "-S", str(src), "-B", str(build), "-DCOMPUTE_BACKEND="+backend,
+                   "-DCMAKE_BUILD_TYPE=Release"]
+            if backend == "cuda":
+                cmd += ["-DCUDA_VERSION="+cuda.replace(".", ""), "-DCOMPUTE_CAPABILITY="+";".join(capabilities)]
+            run(cmd, env=env)
+            run(["cmake", "--build", str(build), "--config", "Release"], env=env)
+        package = src / "bitsandbytes"
+        for suffix in ("cpu", "cuda"+cuda.replace(".", "")):
+            if not any(p.suffix in (".so", ".dll") for p in package.glob("libbitsandbytes_"+suffix+".*")):
+                raise RuntimeError("缺少 bitsandbytes 动态库: "+suffix)
     if component.get("adapter") == "open3d":
         build = scratch / "open3d-build"
         run(["cmake", "-S", str(src), "-B", str(build), "-DBUILD_CUDA_MODULE=ON",
@@ -84,6 +105,11 @@ def build_component(component, scratch, dependency_path):
     wheels = list(output.glob("*.whl"))
     if len(wheels) != 1:
         raise RuntimeError(f"{name}: 预期单一临时构建产物")
+    if name == "bitsandbytes":
+        with zipfile.ZipFile(wheels[0]) as archive:
+            for suffix in ("cpu", "cuda"+cuda.replace(".", "")):
+                if not any(Path(p).stem == "libbitsandbytes_"+suffix and Path(p).suffix in (".so", ".dll") for p in archive.namelist()):
+                    raise RuntimeError("bitsandbytes wheel 缺少动态库: "+suffix)
     return wheels[0]
 
 

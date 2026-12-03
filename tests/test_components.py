@@ -16,6 +16,9 @@ class ComponentTest(unittest.TestCase):
         manifest = json.loads((ROOT / "sindre_ext/manifest.json").read_text(encoding="utf-8"))
         names = {canonicalize_name(c["name"]) for c in components}
         self.assertEqual(len(names), len(components))
+        self.assertEqual(len(components), 35)
+        self.assertEqual(manifest['extensions']['nvdiffrec'], 'nvdiffrec_render')
+        self.assertEqual(manifest['extensions']['bitsandbytes'], 'bitsandbytes')
         for asset in manifest["assets"]:
             if asset["kind"] == "wheel":
                 dist = canonicalize_name(parse_wheel_filename(asset["name"])[0])

@@ -217,6 +217,16 @@
       ]
     },
     {
+      "name": "nvdiffrec",
+      "module": "nvdiffrec_render",
+      "source": {
+        "repo": "JeffreyXiang/nvdiffrec",
+        "ref": "b296927cc7fd01c2ac1087c8065c4d7248f72da4",
+        "path": "."
+      },
+      "note": "TRELLIS.2 renderutils upstream"
+    },
+    {
       "name": "trellis2_runtime",
       "module": "trellis2",
       "source": {
@@ -315,6 +325,17 @@
       "env": {
         "FORCE_CUDA": "1"
       }
+    },
+    {
+      "name": "bitsandbytes",
+      "module": "bitsandbytes",
+      "source": {
+        "repo": "bitsandbytes-foundation/bitsandbytes",
+        "ref": "aedd0e3a63d8cd8c1af3b7876054225a75d83b8b",
+        "path": "."
+      },
+      "adapter": "bitsandbytes",
+      "note": "CMake CPU/CUDA shared libraries required"
     }
   ]
 }
