@@ -378,6 +378,6 @@ from sindre_ext import diso, pointops, pointops2, pointgroup_ops
 
 ### 全量构建计划
 
-现有 README 的历史安装命令完整保留。聚焦 PyTorch/CUDA 原生算子及必要原生依赖，保留 26 个统一构建目标，详见 [全量扩展集成](docs/全量扩展集成.md)。`python scripts/build.py --list` 查看目标；默认全量构建，任一模块失败则不生成正式 wheel。当前属于集成开发阶段，尚非可安装发布版。
+现有 README 的历史安装命令完整保留。聚焦 PyTorch/CUDA 原生算子及必要原生依赖，保留 25 个统一构建目标，详见 [全量扩展集成](docs/全量扩展集成.md)。`python scripts/build.py --list` 查看目标；默认全量构建，任一模块失败则不生成正式 wheel。当前属于集成开发阶段，尚非可安装发布版。
 
-**维护范围（2026-12-03）**：MONAI、libigl、Open3D、CLIP、kiui 改用官方安装；libmesh、libvoxelize、mesh_inpaint_processor 为 CPU 算法迁移候选（本 PR 不修改 sindre_bind）；trellis2_runtime 保留独立历史恢复工具。旧 Release、历史下载命令及资源哈希均保留，不再作为新版 wheel 必须构建的目标。Open3D 特定 Torch 算子 ABI 需单独核对。保留 PyG、xformers、bitsandbytes 等与 Torch/CUDA 直接相关的扩展，即使有官方 wheel，也用于统一 ABI 源码构建。
+**维护范围（2026-12-03）**：MONAI、libigl、Open3D、CLIP、kiui 改用官方安装；libmesh、libvoxelize、mesh_inpaint_processor 为 CPU 算法迁移候选（本 PR 不修改 sindre_bind）；trellis2_runtime 保留独立历史恢复工具；MinkowskiEngine 保留 Linux 历史源码，不进入新版统一 wheel（原生 Windows 不支持，现代 CUDA/编译器兼容成本较高）。旧 Release、历史下载命令及资源哈希均保留，不再作为新版 wheel 必须构建的目标。Open3D 特定 Torch 算子 ABI 需单独核对。保留 PyG、xformers、bitsandbytes 等与 Torch/CUDA 直接相关的扩展，即使有官方 wheel，也用于统一 ABI 源码构建。

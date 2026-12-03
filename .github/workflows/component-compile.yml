@@ -8,12 +8,12 @@ on:
     inputs:
       batch:
         type: choice
-        options: [first, second, third, all, minkowski, diff_gaussian]
-        default: minkowski
+        options: [first, second, third, all, sparse, diff_gaussian]
+        default: sparse
 permissions:
   contents: read
 concurrency:
-  group: component-compile-${{ github.ref }}-${{ github.sha }}-${{ inputs.batch || 'minkowski' }}
+  group: component-compile-${{ github.ref }}-${{ github.sha }}-${{ inputs.batch || 'sparse' }}
   cancel-in-progress: false
 jobs:
   select:
@@ -24,11 +24,11 @@ jobs:
       - uses: actions/checkout@v4
       - id: select
         env:
-          BATCH: ${{ inputs.batch || 'minkowski' }}
+          BATCH: ${{ inputs.batch || 'sparse' }}
         run: |
           python - <<'PY'
           import json, os
-          groups = {"first":["nvdiffrec","bitsandbytes","pytorch3d","pointnet2_ops","torch_scatter","torch_cluster","vox2seq"],"second":["nvdiffrast","diff_gaussian_rasterization","custom_rasterizer","pyg_lib","torch_sparse","torch_spline_conv","simple_knn","cumesh","flex_gemm","o_voxel"],"third":["cumm","spconv","MinkowskiEngine","flash_attn","xformers"],"minkowski":["MinkowskiEngine"],"diff_gaussian":["diff_gaussian_rasterization"]}
+          groups = {"first":["nvdiffrec","bitsandbytes","pytorch3d","pointnet2_ops","torch_scatter","torch_cluster","vox2seq"],"second":["nvdiffrast","diff_gaussian_rasterization","custom_rasterizer","pyg_lib","torch_sparse","torch_spline_conv","simple_knn","cumesh","flex_gemm","o_voxel"],"third":["cumm","spconv","flash_attn","xformers"],"sparse":["cumm","spconv"],"diff_gaussian":["diff_gaussian_rasterization"]}
           batch = os.environ["BATCH"]
           selected = list(dict.fromkeys(x for group in groups.values() for x in group)) if batch == "all" else groups[batch]
           with open(os.environ["GITHUB_OUTPUT"], "a") as out:

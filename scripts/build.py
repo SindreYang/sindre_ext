@@ -81,6 +81,7 @@ def build_component(component, scratch, dependency_path):
     if name in ("spconv", "cumm"):
         import torch
         env["CUMM_CUDA_VERSION"] = torch.version.cuda
+        env["CUMM_CUDA_ARCH_LIST"] = env["TORCH_CUDA_ARCH_LIST"]
     if component.get("adapter") == "bitsandbytes":
         import torch
         cuda = torch.version.cuda
@@ -112,6 +113,11 @@ def build_component(component, scratch, dependency_path):
             for suffix in ("cpu", "cuda"+cuda.replace(".", "")):
                 if not any(Path(p).stem == "libbitsandbytes_"+suffix and Path(p).suffix in (".so", ".dll") for p in archive.namelist()):
                     raise RuntimeError("bitsandbytes wheel 缺少动态库: "+suffix)
+    if name in ("cumm", "spconv"):
+        # 上游默认 setup.py 可生成纯 Python/JIT wheel；完整构建必须包含 AOT 扩展。
+        with zipfile.ZipFile(wheels[0]) as archive:
+            if not any(p.startswith(name + "/core_cc") and p.endswith((".so", ".pyd")) for p in archive.namelist()):
+                raise RuntimeError(f"{name}: wheel 缺少预编译 core_cc 原生模块")
     # 诊断构建也验证真实模块根与平台标签，避免空壳 wheel 被记为成功。
     with tempfile.TemporaryDirectory(dir=scratch) as audit:
         metadata = unpack_wheel(wheels[0], Path(audit), component)

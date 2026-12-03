@@ -14,8 +14,16 @@ def main():
         native = importlib.import_module(f"sindre_ext.{name}._C")
         assert native.__file__.endswith((".so", ".pyd"))
     # 全量 wheel 不能遗漏任何登记的模块。
+    failures = {}
     for name in sindre_ext.get_extensions():
-        getattr(sindre_ext, name)
+        try:
+            getattr(sindre_ext, name)
+            print(f"IMPORT PASS {name}", flush=True)
+        except Exception as exc:
+            failures[name] = repr(exc)
+            print(f"IMPORT FAIL {name}: {exc!r}", flush=True)
+    if failures:
+        raise RuntimeError(f"统一 wheel 导入失败: {failures}")
     from sindre_ext import diso
     axis = torch.linspace(-1, 1, 16, device="cuda")
     xyz = torch.stack(torch.meshgrid(axis, axis, axis, indexing="ij"), dim=-1)
@@ -26,7 +34,35 @@ def main():
     vertices.square().sum().backward()
     torch.cuda.synchronize()
     assert sdf.grad is not None and torch.isfinite(sdf.grad).all()
-    print("CUDA native smoke passed")
+    # 真实 CUDA 算子：scatter、KNN、FlashAttention 与稀疏卷积。
+    from sindre_ext import torch_scatter, flash_attn
+    from pytorch3d.ops import knn_points
+    import spconv.pytorch as spconv
+    importlib.import_module("cumm.core_cc")
+    importlib.import_module("spconv.core_cc")
+    x = torch.arange(8, device="cuda", dtype=torch.float32).requires_grad_()
+    idx = torch.tensor([0,0,0,0,1,1,1,1], device="cuda")
+    sums = torch_scatter.scatter_add(x, idx)
+    torch.testing.assert_close(sums, torch.tensor([6.,22.],device="cuda"))
+    sums.sum().backward()
+    torch.testing.assert_close(x.grad, torch.ones_like(x))
+    p = torch.randn(1,16,3,device="cuda")
+    assert torch.allclose(knn_points(p,p,K=1).dists, torch.zeros(1,16,1,device="cuda"), atol=1e-5)
+    q = torch.randn(1,32,2,32,device="cuda",dtype=torch.float16,requires_grad=True)
+    y = flash_attn.flash_attn_func(q,q,q)
+    assert torch.isfinite(y).all()
+    y.float().sum().backward()
+    assert torch.isfinite(q.grad).all()
+    features = torch.randn(2,8,device="cuda",requires_grad=True)
+    indices = torch.tensor([[0,1,1,1],[0,1,1,2]], device="cuda",dtype=torch.int32)
+    sparse = spconv.SparseConvTensor(features, indices, [4,4,4], 1)
+    layer = spconv.SubMConv3d(8,8,3,bias=False).cuda()
+    result = layer(sparse).features
+    assert result.shape == features.shape and torch.isfinite(result).all()
+    result.sum().backward()
+    torch.cuda.synchronize()
+    assert features.grad is not None and torch.isfinite(features.grad).all()
+    print("CUDA native smoke passed", flush=True)
 
 
 if __name__ == "__main__":

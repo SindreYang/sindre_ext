@@ -17,7 +17,6 @@
     "simple_knn": "simple_knn",
     "vox2seq": "vox2seq",
     "o_voxel": "o_voxel",
-    "MinkowskiEngine": "MinkowskiEngine",
     "pyg_lib": "pyg_lib",
     "torch_scatter": "torch_scatter",
     "torch_sparse": "torch_sparse",
@@ -499,6 +498,11 @@
       "module": "trellis2",
       "destination": "standalone",
       "reason": "纯 Python 模型运行封装，保留历史恢复工具"
+    },
+    "MinkowskiEngine": {
+      "module": "MinkowskiEngine",
+      "destination": "legacy-linux",
+      "reason": "Windows 官方不支持；GCC13/CUDA12.8 Thrust 编译冲突；保留历史源码和修复，按旧模型需求独立维护"
     }
   }
 }

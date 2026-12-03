@@ -56,4 +56,6 @@ testdir="$out/test-packages"
 "$py" -m pip install --no-deps --target "$testdir" "$out"/sindre_ext-*.whl
 cp tests/native_smoke.py "$out/native_smoke.py"
 cd "$out"
+export CUMM_DISABLE_JIT=1 SPCONV_DISABLE_JIT=1
+export CUMM_CUDA_VERSION=12.8 CUMM_CUDA_ARCH_LIST="$TORCH_CUDA_ARCH_LIST"
 PYTHONPATH="$testdir:$deps" "$py" -P native_smoke.py

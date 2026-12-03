@@ -86,7 +86,11 @@
         "repo": "FindDefinition/cumm",
         "ref": "d971d02a0b29b7e6da46186564f37bde77b99dcc",
         "path": "."
-      }
+      },
+      "env": {
+        "CUMM_DISABLE_JIT": "1"
+      },
+      "build_cache_key": "aot-core-cc-cu128-v1"
     },
     {
       "name": "spconv",
@@ -98,7 +102,12 @@
       },
       "requires": [
         "cumm"
-      ]
+      ],
+      "env": {
+        "CUMM_DISABLE_JIT": "1",
+        "SPCONV_DISABLE_JIT": "1"
+      },
+      "build_cache_key": "aot-core-cc-cu128-v1"
     },
     {
       "name": "simple_knn",
@@ -160,18 +169,6 @@
         "path": "."
       },
       "note": "TRELLIS.2 renderutils upstream"
-    },
-    {
-      "name": "MinkowskiEngine",
-      "module": "MinkowskiEngine",
-      "source": {
-        "path": "library/ManualBuild/MinkowskiEngine"
-      },
-      "env": {
-        "FORCE_CUDA": "1",
-        "MINKOWSKI_BLAS": "openblas"
-      },
-      "build_cache_key": "python312-torch27-cu128-blas-v2"
     },
     {
       "name": "pyg_lib",

@@ -16,9 +16,9 @@ class ComponentTest(unittest.TestCase):
         manifest = json.loads((ROOT / "sindre_ext/manifest.json").read_text(encoding="utf-8"))
         names = {canonicalize_name(c["name"]) for c in components}
         self.assertEqual(len(names), len(components))
-        self.assertEqual(len(components), 26)
+        self.assertEqual(len(components), 25)
         external = manifest["external_components"]
-        self.assertEqual(len(external), 9)
+        self.assertEqual(len(external), 10)
         self.assertEqual(set(manifest["extensions"]), {c["name"] for c in components})
         self.assertFalse(names & {canonicalize_name(name) for name in external})
         self.assertNotIn("igl", manifest["extensions"])
