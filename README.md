@@ -356,3 +356,23 @@ uv pip install vllm langchain metagpt llamafactory unsloth
 
 
 
+
+
+## 统一扩展管理（2.0 开发版）
+
+原有环境配置、安装命令和 Release 链接保留。新增统一入口：
+
+```bash
+python -m pip install -e .
+python scripts/download.py
+```
+
+```python
+import sindre_ext
+print(sindre_ext.get_environment())
+print(sindre_ext.get_installed())
+# 先按匹配环境安装上游扩展，再按需导入：
+from sindre_ext import diso
+```
+
+下载按 Release 标签隔离；未确认完整 ABI 的历史 wheel 放入 `wheels/legacy/`，模型权重放入 `models/`，历史压缩包放入 `archives/`，均不提交 Git。管理入口不隐式安装或导入 Torch。详见 [扩展管理规范](docs/重构与扩展管理.md)。

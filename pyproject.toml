@@ -1,0 +1,17 @@
+# sindre_ext Python 管理入口；原生依赖按需单独安装。
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "sindre_ext"
+version = "2.0.0.dev0"
+description = "PyTorch / CUDA 扩展管理与统一导入"
+requires-python = ">=3.10"
+dependencies = ["packaging>=23"]
+
+[tool.setuptools.packages.find]
+include = ["sindre_ext*"]
+
+[tool.setuptools.package-data]
+sindre_ext = ["manifest.json"]
