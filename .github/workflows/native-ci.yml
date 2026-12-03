@@ -1,4 +1,4 @@
-# 注册的 Linux GPU runner，使用项目目录和现有 Conda / venv。
+# 注册的 Linux GPU runner，优先使用 elos 的 AI .venv。
 name: Native CUDA wheel
 on:
   push:
@@ -9,7 +9,7 @@ permissions:
   contents: read
 concurrency:
   group: sindre-ext-local-gpu
-  cancel-in-progress: false
+  cancel-in-progress: true
 jobs:
   native:
     runs-on: [self-hosted, linux]
