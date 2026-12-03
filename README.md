@@ -374,3 +374,8 @@ from sindre_ext import diso, pointops, pointops2, pointgroup_ops
 ```
 
 历史资源下载（从源码目录运行）：可执行 python scripts/download.py --name diso，或加 --all 全量归档。详见 [扩展管理规范](docs/重构与扩展管理.md)。
+
+
+### 全量构建计划
+
+现有 README 的历史安装命令完整保留。全部历史 wheel 家族及 PyG 原生扩展、xformers 已登记为统一构建目标，详见 [全量扩展集成](docs/全量扩展集成.md)。`python scripts/build.py --list` 查看目标；默认全量构建，任一模块失败则不生成正式 wheel。当前属于集成开发阶段，尚非可安装发布版。

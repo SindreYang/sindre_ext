@@ -36,6 +36,21 @@ def __getattr__(name):
     if name not in extensions:
         raise AttributeError(name)
     _check_abi()
-    module = importlib.import_module(extensions[name])
+    target = extensions[name]
+    if not target.startswith("sindre_ext."):
+        records_path = Path(__file__).with_name("_bundled.json")
+        if not records_path.is_file():
+            raise ImportError(f"{name} 未集成到当前 wheel")
+        records = json.loads(records_path.read_text(encoding="utf-8"))
+        record = records.get("libigl" if name == "igl" else name)
+        if not record:
+            raise ImportError(f"{name} 未集成到当前 wheel")
+        # 不接受来自其他环境或源码目录的同名扩展。
+        from importlib.util import find_spec
+        spec = find_spec(target)
+        root = Path(__file__).resolve().parent.parent
+        if spec is None or not spec.origin or not Path(spec.origin).resolve().is_relative_to(root):
+            raise ImportError(f"{name} 并非统一 wheel 中的模块")
+    module = importlib.import_module(target)
     globals()[name] = module
     return module

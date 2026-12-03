@@ -13,6 +13,9 @@ def main():
         assert module.__name__ == f"sindre_ext.{name}"
         native = importlib.import_module(f"sindre_ext.{name}._C")
         assert native.__file__.endswith((".so", ".pyd"))
+    # 全量 wheel 不能遗漏任何登记的模块。
+    for name in sindre_ext.get_extensions():
+        getattr(sindre_ext, name)
     from sindre_ext import diso
     axis = torch.linspace(-1, 1, 16, device="cuda")
     xyz = torch.stack(torch.meshgrid(axis, axis, axis, indexing="ij"), dim=-1)

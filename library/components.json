@@ -1,0 +1,295 @@
+{
+  "schema": 1,
+  "components": [
+    {
+      "name": "pointops",
+      "module": "sindre_ext.pointops",
+      "source": {
+        "core": true
+      }
+    },
+    {
+      "name": "pointops2",
+      "module": "sindre_ext.pointops2",
+      "source": {
+        "core": true
+      }
+    },
+    {
+      "name": "pointgroup_ops",
+      "module": "sindre_ext.pointgroup_ops",
+      "source": {
+        "core": true
+      }
+    },
+    {
+      "name": "diso",
+      "module": "sindre_ext.diso",
+      "source": {
+        "core": true
+      }
+    },
+    {
+      "name": "pytorch3d",
+      "module": "pytorch3d",
+      "source": {
+        "path": "library/pytorch3d"
+      },
+      "env": {
+        "FORCE_CUDA": "1"
+      }
+    },
+    {
+      "name": "flash_attn",
+      "module": "flash_attn",
+      "source": {
+        "path": "library/flash-attention"
+      },
+      "env": {
+        "FLASH_ATTENTION_FORCE_BUILD": "TRUE"
+      }
+    },
+    {
+      "name": "nvdiffrast",
+      "module": "nvdiffrast",
+      "source": {
+        "repo": "NVlabs/nvdiffrast",
+        "ref": "253ac4fcea7de5f396371124af597e6cc957bfae",
+        "path": "."
+      }
+    },
+    {
+      "name": "diff_gaussian_rasterization",
+      "module": "diff_gaussian_rasterization",
+      "source": {
+        "repo": "graphdeco-inria/diff-gaussian-rasterization",
+        "ref": "59f5f77e3ddbac3ed9db93ec2cfe99ed6c5d121d",
+        "path": "."
+      }
+    },
+    {
+      "name": "custom_rasterizer",
+      "module": "custom_rasterizer",
+      "source": {
+        "repo": "Tencent-Hunyuan/Hunyuan3D-2",
+        "ref": "f8db63096c8282cb27354314d896feba5ba6ff8a",
+        "path": "hy3dgen/texgen/custom_rasterizer"
+      }
+    },
+    {
+      "name": "pointnet2_ops",
+      "module": "pointnet2_ops",
+      "source": {
+        "repo": "erikwijmans/Pointnet2_PyTorch",
+        "ref": "b5ceb6d9ca0467ea34beb81023f96ee82228f626",
+        "path": "pointnet2_ops_lib"
+      },
+      "env": {
+        "FORCE_CUDA": "1"
+      }
+    },
+    {
+      "name": "cumm",
+      "module": "cumm",
+      "source": {
+        "repo": "FindDefinition/cumm",
+        "ref": "d971d02a0b29b7e6da46186564f37bde77b99dcc",
+        "path": "."
+      }
+    },
+    {
+      "name": "spconv",
+      "module": "spconv",
+      "source": {
+        "repo": "traveller59/spconv",
+        "ref": "263d6b47425ef843c82f997b12d8b714013d216c",
+        "path": "."
+      },
+      "requires": [
+        "cumm"
+      ]
+    },
+    {
+      "name": "monai",
+      "module": "monai",
+      "source": {
+        "path": "library/MONAI"
+      }
+    },
+    {
+      "name": "libmesh",
+      "module": "libmesh",
+      "source": {
+        "path": "library/libmesh"
+      }
+    },
+    {
+      "name": "libvoxelize",
+      "module": "libvoxelize",
+      "source": {
+        "path": "library/libvoxelize"
+      }
+    },
+    {
+      "name": "libigl",
+      "module": "igl",
+      "source": {
+        "repo": "libigl/libigl-python-bindings",
+        "ref": "3ad0278739ec7fda96d53cce82c6f3c2ad756657",
+        "path": "."
+      }
+    },
+    {
+      "name": "clip",
+      "module": "clip",
+      "source": {
+        "path": "library/CLIP"
+      }
+    },
+    {
+      "name": "kiui",
+      "module": "kiui",
+      "source": {
+        "repo": "ashawkey/kiuikit",
+        "ref": "fe23032cda633565e32c1fc48457125918ba9460",
+        "path": "."
+      }
+    },
+    {
+      "name": "simple_knn",
+      "module": "simple_knn",
+      "source": {
+        "repo": "graphdeco-inria/gaussian-splatting",
+        "ref": "54c035f7834b564019656c3e3fcc3646292f727d",
+        "path": "submodules/simple-knn"
+      }
+    },
+    {
+      "name": "vox2seq",
+      "module": "vox2seq",
+      "source": {
+        "path": "library/vendor/vox2seq"
+      },
+      "blocker": "原 README wheel 的源码版本尚未定位；放入指定目录"
+    },
+    {
+      "name": "mesh_inpaint_processor",
+      "module": "mesh_inpaint_processor",
+      "source": {
+        "repo": "Tencent-Hunyuan/Hunyuan3D-2.1",
+        "ref": "82920d643c0dc2f7bfd7255f45f62d386edfe60c",
+        "path": "hy3dpaint/DifferentiableRenderer"
+      },
+      "adapter": "mesh_inpaint"
+    },
+    {
+      "name": "o_voxel",
+      "module": "o_voxel",
+      "source": {
+        "repo": "microsoft/TRELLIS.2",
+        "ref": "75fbf0183001ed9876c8dbb35de6b68552ee08bd",
+        "path": "o-voxel"
+      }
+    },
+    {
+      "name": "trellis2_runtime",
+      "module": "trellis2_runtime",
+      "source": {
+        "path": "library/vendor/trellis2_runtime"
+      },
+      "blocker": "历史自定义 runtime wheel 的原始封装源码尚未定位"
+    },
+    {
+      "name": "MinkowskiEngine",
+      "module": "MinkowskiEngine",
+      "source": {
+        "path": "library/ManualBuild/MinkowskiEngine"
+      },
+      "env": {
+        "FORCE_CUDA": "1"
+      }
+    },
+    {
+      "name": "open3d",
+      "module": "open3d",
+      "source": {
+        "repo": "isl-org/Open3D",
+        "ref": "2ce4f7e0270a53694e2be651496313256e453c89",
+        "path": "."
+      },
+      "adapter": "open3d"
+    },
+    {
+      "name": "pyg_lib",
+      "module": "pyg_lib",
+      "source": {
+        "repo": "pyg-team/pyg-lib",
+        "ref": "d13e20662aaa075c82ab9c814f8c39789425bf7a",
+        "path": "."
+      },
+      "env": {
+        "FORCE_CUDA": "1"
+      }
+    },
+    {
+      "name": "torch_scatter",
+      "module": "torch_scatter",
+      "source": {
+        "repo": "rusty1s/pytorch_scatter",
+        "ref": "f514c10f920b5aeed2eb162092f0ad20d3edee52",
+        "path": "."
+      },
+      "env": {
+        "FORCE_CUDA": "1"
+      }
+    },
+    {
+      "name": "torch_sparse",
+      "module": "torch_sparse",
+      "source": {
+        "repo": "rusty1s/pytorch_sparse",
+        "ref": "ef897d8a019771c0d93d6de2e4d3dda52e8faf62",
+        "path": "."
+      },
+      "env": {
+        "FORCE_CUDA": "1"
+      }
+    },
+    {
+      "name": "torch_cluster",
+      "module": "torch_cluster",
+      "source": {
+        "repo": "rusty1s/pytorch_cluster",
+        "ref": "e9a855c284b45edcbf0282cf70ac09bee0ce4e49",
+        "path": "."
+      },
+      "env": {
+        "FORCE_CUDA": "1"
+      }
+    },
+    {
+      "name": "torch_spline_conv",
+      "module": "torch_spline_conv",
+      "source": {
+        "repo": "rusty1s/pytorch_spline_conv",
+        "ref": "b2360d5f271490c75f30e633e7da654fe6be0071",
+        "path": "."
+      },
+      "env": {
+        "FORCE_CUDA": "1"
+      }
+    },
+    {
+      "name": "xformers",
+      "module": "xformers",
+      "source": {
+        "repo": "facebookresearch/xformers",
+        "ref": "25217ff933c4d6d29dcc4e26d487ab8e1c327fc1",
+        "path": "."
+      },
+      "env": {
+        "FORCE_CUDA": "1"
+      }
+    }
+  ]
+}
