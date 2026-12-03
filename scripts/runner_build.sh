@@ -54,8 +54,20 @@ export PATH="$deps/bin:$PATH"
 # 临时安装到独立目录，不向 AI venv 写入统一 wheel。
 testdir="$out/test-packages"
 "$py" -m pip install --no-deps --target "$testdir" "$out"/sindre_ext-*.whl
+# 普通运行依赖单独安装，不将 Torch 或其他 CUDA 扩展重复安装到验收目录。
+runtime_deps="$out/runtime-deps"
+"$py" -m pip install --disable-pip-version-check --target "$runtime_deps" pygltflib
 cp tests/native_smoke.py "$out/native_smoke.py"
 cd "$out"
 export CUMM_DISABLE_JIT=1 SPCONV_DISABLE_JIT=1
 export CUMM_CUDA_VERSION=12.8 CUMM_CUDA_ARCH_LIST="$TORCH_CUDA_ARCH_LIST"
-PYTHONPATH="$testdir:$deps" "$py" -P native_smoke.py
+# 独立进程测试两张相同计算能力的 GPU，不修改用户环境。
+unset CUMM_INCLUDE_PATH
+for device in 0 1; do
+  if ! CUDA_VISIBLE_DEVICES="$device" "$py" -c 'import torch; assert torch.cuda.is_available() and torch.cuda.get_device_capability()==(8,9)'; then
+    echo "::error::预期 GPU $device 不可用或架构不匹配"
+    exit 1
+  fi
+  echo "GPU smoke device=$device"
+  CUDA_VISIBLE_DEVICES="$device" PYTHONPATH="$testdir:$runtime_deps:$deps" "$py" -P native_smoke.py
+done

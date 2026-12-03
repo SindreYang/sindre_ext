@@ -32,4 +32,6 @@ jobs:
         if: always()
         with:
           name: native-build-report
-          path: /home/elos/project/sindre_ext/wheels/runner/${{ github.run_id }}-${{ github.run_attempt }}/build-report.json
+          path: |
+            /home/elos/project/sindre_ext/wheels/runner/${{ github.run_id }}-${{ github.run_attempt }}/build-report.json
+            /home/elos/project/sindre_ext/wheels/runner/${{ github.run_id }}-${{ github.run_attempt }}/pack-report.json

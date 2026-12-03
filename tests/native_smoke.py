@@ -25,6 +25,11 @@ def main():
     if failures:
         raise RuntimeError(f"统一 wheel 导入失败: {failures}")
     from sindre_ext import diso
+    from simple_knn import _C as simple_knn_native
+    import custom_rasterizer_kernel
+    assert simple_knn_native.__file__.endswith((".so", ".pyd"))
+    assert custom_rasterizer_kernel.__file__.endswith((".so", ".pyd"))
+    print("GPU:", torch.cuda.get_device_name(), flush=True)
     axis = torch.linspace(-1, 1, 16, device="cuda")
     xyz = torch.stack(torch.meshgrid(axis, axis, axis, indexing="ij"), dim=-1)
     sdf = (xyz.square().sum(-1) - 0.5).requires_grad_()

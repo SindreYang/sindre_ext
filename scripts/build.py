@@ -244,9 +244,15 @@ def pack_all(core, built, target, output, scratch):
     for name in ("cumm", "spconv"):
         if name in records:
             bundled[canonicalize_name(name)] = records[name]["version"]
+    components = {component["name"]: component for component, _ in built}
+    providers = {canonicalize_name(record["distribution"]): name for name, record in records.items()}
+    for name in ("cumm", "spconv"):
+        if name in records:
+            providers[canonicalize_name(name)] = name
     existing = info.get_all("Requires-Dist", [])
-    for record in records.values():
-        for req in record["requires"]:
+    for name, record in records.items():
+        component = components[name]
+        for req in dict.fromkeys(record["requires"] + component.get("runtime_requires", [])):
             parsed = Requirement(req)
             if parsed.marker and "extra" in str(parsed.marker):
                 continue
@@ -254,7 +260,19 @@ def pack_all(core, built, target, output, scratch):
             if key in bundled:
                 if parsed.marker and not parsed.marker.evaluate():
                     continue
-                if parsed.url or not parsed.specifier.contains(bundled[key], prereleases=True):
+                if parsed.url:
+                    # 仅接受明确声明的内部依赖，且 URL 必须匹配已固定的上游仓库。
+                    provider = providers[key]
+                    source = components[provider]["source"]
+                    upstream = source.get("repo")
+                    ref = source.get("ref", "")
+                    base_url = "git+https://github.com/" + upstream if upstream else ""
+                    allowed = {base_url, base_url + ".git", base_url + "@" + ref,
+                               base_url + ".git@" + ref} if base_url and len(ref) == 40 else set()
+                    if provider not in component.get("requires", []) or parsed.url not in allowed:
+                        raise RuntimeError(f"{name}: 未批准的内部 Git 依赖 {req}")
+                    continue
+                if not parsed.specifier.contains(bundled[key], prereleases=True):
                     raise RuntimeError(f"{record['distribution']}: 内部依赖 {req} 与已打包版本 {bundled[key]} 不兼容")
                 continue
             if req not in existing:

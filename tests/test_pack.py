@@ -1,5 +1,7 @@
 """不依赖 CUDA 的统一 wheel 打包回归。"""
 import csv
+from importlib.machinery import ModuleSpec
+from sindre_ext import _check_module_origin
 from email.parser import Parser
 import io
 import json
@@ -57,6 +59,39 @@ class PackTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             with self.assertRaisesRegex(RuntimeError, "不兼容"):
                 self.build(Path(directory), "cumm-cu128>=0.8.0")
+
+    def test_fixed_git_dependency(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            core = self.make_wheel(root, "sindre_ext", "2.0.0", {"sindre_ext/__init__.py": ""})
+            ref = "a" * 40
+            a = self.make_wheel(root, "cumesh", "0.0.1", {"cumesh/__init__.py": ""})
+            b = self.make_wheel(root, "o_voxel", "0.0.1", {"o_voxel/__init__.py": ""},
+                                ["cumesh @ git+https://github.com/JeffreyXiang/CuMesh.git"])
+            output = root / "output"
+            output.mkdir()
+            provider = {"name": "cumesh", "module": "cumesh", "source": {"repo": "JeffreyXiang/CuMesh", "ref": ref}}
+            consumer = {"name": "o_voxel", "module": "o_voxel", "requires": ["cumesh"]}
+            pack_all(core, [(provider, a), (consumer, b)], root / "package", output, root)
+            with zipfile.ZipFile(next(output.glob("*.whl"))) as z:
+                meta = Parser().parsestr(z.read("sindre_ext-2.0.0.dist-info/METADATA").decode())
+                self.assertFalse(meta.get_all("Requires-Dist"))
+            consumer["requires"] = []
+            with self.assertRaisesRegex(RuntimeError, "未批准"):
+                pack_all(core, [(provider, a), (consumer, b)], root / "package2", output, root)
+
+    def test_namespace_ownership(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            package = root / "simple_knn"
+            package.mkdir()
+            (package / "_C.so").touch()
+            spec = ModuleSpec("simple_knn", None, is_package=True)
+            spec.submodule_search_locations = [str(package)]
+            _check_module_origin(spec, root, "simple_knn", ["simple_knn/_C.so"])
+            spec.submodule_search_locations.append(str(root / "foreign"))
+            with self.assertRaises(ImportError):
+                _check_module_origin(spec, root, "simple_knn", ["simple_knn/_C.so"])
 
     def test_file_collision(self):
         with tempfile.TemporaryDirectory() as directory:

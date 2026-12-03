@@ -65,7 +65,14 @@
         "repo": "Tencent-Hunyuan/Hunyuan3D-2",
         "ref": "f8db63096c8282cb27354314d896feba5ba6ff8a",
         "path": "hy3dgen/texgen/custom_rasterizer"
-      }
+      },
+      "runtime_requires": [
+        "numpy",
+        "Pillow",
+        "scipy",
+        "pygltflib",
+        "opencv-python"
+      ]
     },
     {
       "name": "pointnet2_ops",

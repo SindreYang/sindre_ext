@@ -19,6 +19,25 @@ def _check_abi():
         raise ImportError(f"Torch/CUDA ABI 不匹配，wheel 构建环境: {expected}")
 
 
+def _check_module_origin(spec, root, target, files):
+    """验证普通模块和 namespace package 均来自本次统一 wheel。"""
+    if spec is None:
+        raise ImportError(f"{target}: 模块不存在")
+    root = Path(root).resolve()
+    if spec.origin:
+        origin = Path(spec.origin).resolve()
+        if not origin.is_relative_to(root) or origin.relative_to(root).as_posix() not in files:
+            raise ImportError(f"{target}: 模块入口不属于统一 wheel")
+        return
+    locations = spec.submodule_search_locations
+    expected = root.joinpath(*target.split(".")).resolve()
+    prefix = expected.relative_to(root).as_posix() + "/"
+    if not locations or [Path(p).resolve() for p in locations] != [expected]:
+        raise ImportError(f"{target}: namespace 路径不属于统一 wheel")
+    if not any(p.startswith(prefix) and (root / p).is_file() for p in files):
+        raise ImportError(f"{target}: namespace 无登记文件")
+
+
 def __getattr__(name):
     """返回同一 wheel 内的原生扩展，不回退外部同名包。
 
@@ -49,11 +68,7 @@ def __getattr__(name):
         from importlib.util import find_spec
         spec = find_spec(target)
         root = Path(__file__).resolve().parent.parent
-        if spec is None or not spec.origin or not Path(spec.origin).resolve().is_relative_to(root):
-            raise ImportError(f"{name} 并非统一 wheel 中的模块")
-        relative = Path(spec.origin).resolve().relative_to(root).as_posix()
-        if relative not in record.get("files", []):
-            raise ImportError(f"{name} 的入口文件未登记在统一 wheel: {relative}")
+        _check_module_origin(spec, root, target, record.get("files", []))
     module = importlib.import_module(target)
     globals()[name] = module
     return module
