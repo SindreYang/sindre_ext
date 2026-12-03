@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 通过 .bashrc 定位 elos 的 AI 环境，只读取路径，不执行或打印其他配置。
+# 使用 elos 指定的 AI 虚拟环境；仅从 .bashrc 补充 CUDA 路径。
 set -euo pipefail
 project="${SINDRE_PROJECT:-/home/elos/project/sindre_ext}"
 test -d "$project" || { echo "::error::指定项目目录不存在"; exit 1; }
@@ -13,40 +13,11 @@ nvidia-smi
 df -h "$project"
 free -h
 export CUDA_VISIBLE_DEVICES="${CUDA_VISIBLE_DEVICES:-0}"
-# 不 source .bashrc，防止执行交互式命令。只解析指向 AI .venv 的路径。
-mapfile -t rc_venvs < <(python3 - <<'PY'
-import re
-from pathlib import Path
-home = Path("/home/elos")
-rc = home / ".bashrc"
-if rc.is_file():
-    text = rc.read_text(encoding="utf-8", errors="replace")
-    for raw in dict.fromkeys(re.findall(r"(?:/home/elos/|~/|\$HOME/|\$\{HOME\}/)[\w./-]*?\.venv\b", text)):
-        raw = raw.replace("${HOME}", str(home)).replace("$HOME", str(home)).replace("~/", str(home)+"/", 1)
-        path = Path(raw)
-        if "ai" in [part.lower() for part in path.parts]:
-            print(path / "bin/python")
-PY
-)
-# 只搜索 elos 自有目录，不进入缓存、Git、模型数据和 runner 工作树。
-mapfile -t found_venvs < <(find /home/elos -maxdepth 6 \( -name .cache -o -name .git -o -name _work -o -name node_modules -o -name datasets -o -name .build-env \) -prune -o -iname ai -type d -print 2>/dev/null | while IFS= read -r dir; do
-  if [[ -x "$dir/.venv/bin/python" ]]; then printf '%s\n' "$dir/.venv/bin/python"; fi
-done)
-candidates=("${rc_venvs[@]}" /home/elos/ai/.venv/bin/python /home/elos/project/ai/.venv/bin/python "${found_venvs[@]}")
-echo "AI venv filesystem candidates:"
-printf '  %s\n' "${found_venvs[@]}"
-echo "AI venv paths extracted from .bashrc:"
-printf '  %s\n' "${rc_venvs[@]}"
-py=""
-for candidate in "${candidates[@]}"; do
-  [[ -x "$candidate" ]] || continue
-  echo "Checking AI environment: $candidate"
-  if "$candidate" -c 'import sys,torch; print("Python",sys.version.split()[0],"Torch",torch.__version__,"CUDA",torch.version.cuda); assert sys.version_info[:2]==(3,12); assert torch.__version__.split("+")[0]=="2.7.1" and torch.version.cuda=="12.8" and torch.cuda.is_available()'; then
-    py="$candidate"
-    break
-  fi
-done
-[[ -n "$py" ]] || { echo "::error::未找到符合当前 cp312/Torch2.7.1/cu128 基线的 AI .venv；不创建或修改其他环境"; exit 1; }
+# 用户明确指定的 AI 虚拟环境，不再扫描其他目录。
+py="/home/elos/.venvs/ai/bin/python"
+[[ -x "$py" ]] || { echo "::error::指定 AI Python 不存在: $py"; exit 1; }
+echo "Checking AI environment: $py"
+"$py" -c 'import sys,torch; print("Python",sys.version.split()[0],"Torch",torch.__version__,"CUDA",torch.version.cuda,flush=True); assert sys.version_info[:2]==(3,12), "Python ABI 需要复核"; assert torch.__version__.split("+")[0]=="2.7.1" and torch.version.cuda=="12.8", "Torch/CUDA 基线需要复核"; assert torch.cuda.is_available(), "CUDA GPU 不可用"'
 prefix="$(dirname "$(dirname "$py")")"
 mapfile -t rc_toolkits < <(python3 - <<'PY'
 import re
