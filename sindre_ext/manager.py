@@ -174,8 +174,10 @@ def _matches(name, asset):
     """
     if name is None:
         return True
+    if name == asset["name"]:
+        return True
     if asset["kind"] != "wheel":
-        return name == asset["name"]
+        return False
     dist = canonicalize_name(parse_wheel_filename(asset["name"])[0])
     target = canonicalize_name(name)
     return dist == target or (target in ("spconv", "cumm") and dist.startswith(target+"-cu"))
@@ -270,7 +272,7 @@ def install(name, *, tag=None, root=None, filename=None, allow_legacy=False):
     if len(candidates) != 1:
         raise ValueError("没有唯一的已验证兼容 wheel；历史包需指定 tag、filename、allow_legacy=True")
     asset = candidates[0]
-    paths = download(asset["name"].split("-")[0], tag=asset["tag"], root=root)
+    paths = download(asset["name"], tag=asset["tag"], root=root)
     path = next(p for p in paths if p.name == asset["name"])
     subprocess.run([sys.executable, "-m", "pip", "install", "--no-deps", str(path)], check=True)
     return path

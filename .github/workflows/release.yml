@@ -1,40 +1,29 @@
-name: Release  Upload
-
-# 手动上传，防止大文件问题
-# on:
-#   release:
-#     types: [published]
-
+# 旧版自动上传依赖已被移除的 Git 内二进制目录；改为显式手动审计。
+name: Release asset audit
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing release tag
+        required: true
+        default: "1.0.0"
+      name:
+        description: Exact asset filename or extension name
+        required: true
+        default: "diso-0.1.4-cp312-cp312-linux_x86_64.whl"
+permissions:
+  contents: read
 jobs:
-  build-and-upload:
+  audit:
     runs-on: ubuntu-latest
-
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-
-      - name: Zip the source directories
-        run: |
-          zip -r linux_py312_cu128_torch27.zip wheels/py312_cu128_torch2.7/linux
-          zip -r win_py312_cu128_torch27.zip wheels/py312_cu128_torch2.7/win
-
-      - name: Upload linux_py312_cu128_torch27.zip to release
-        uses: actions/upload-release-asset@v1
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
         with:
-          upload_url: ${{ github.event.release.upload_url }}
-          asset_path: ./linux_py312_cu128_torch27.zip
-          asset_name: linux_py312_cu128_torch27.zip
-          asset_content_type: application/zip
-
-      - name: Upload win_py312_cu128_torch27.zip to release
-        uses: actions/upload-release-asset@v1
+          python-version: "3.12"
+      - run: python -m pip install .
+      - name: Download and verify selected release asset
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          upload_url: ${{ github.event.release.upload_url }}
-          asset_path: ./win_py312_cu128_torch27.zip
-          asset_name: win_py312_cu128_torch27.zip
-          asset_content_type: application/zip
-    
+          RELEASE_TAG: ${{ inputs.tag }}
+          ASSET_NAME: ${{ inputs.name }}
+        run: python scripts/download.py --tag "$RELEASE_TAG" --name "$ASSET_NAME"

@@ -55,6 +55,12 @@ class ManagerTest(unittest.TestCase):
                 manager.download(root=root)
             self.assertFalse(any(p.is_file() for p in Path(root).rglob("*")))
 
+    def test_exact_wheel_download(self):
+        """精确文件名只下载指定平台的 wheel。"""
+        asset = {"kind": "wheel", "name": "diso-0.1.4-cp312-cp312-win_amd64.whl"}
+        self.assertTrue(manager._matches(asset["name"], asset))
+        self.assertFalse(manager._matches("diso-0.1.4-cp312-cp312-linux_x86_64.whl", asset))
+
     def test_legacy_guard(self):
         """未知 ABI 的旧包不允许自动安装。"""
         with patch.object(manager, "get_environment", return_value={}), patch.object(manager.subprocess, "run") as run:
