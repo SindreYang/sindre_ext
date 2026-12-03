@@ -1,0 +1,114 @@
+# Windows 非核心组件分组源码编译，不发布诊断 wheel。
+name: Windows component CUDA compile
+on:
+  push:
+    branches: ["feat/**"]
+    paths: [".github/workflows/windows-component-compile.yml", "scripts/prepare_windows_cuda.py"]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: windows-components-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  compile:
+    runs-on: windows-2022
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        include:
+          - group: point-cloud
+            components: "pytorch3d pointnet2_ops simple_knn vox2seq"
+            submodule: "library/pytorch3d"
+          - group: graph
+            components: "pyg_lib torch_scatter torch_sparse torch_cluster torch_spline_conv"
+            submodule: ""
+          - group: render
+            components: "diff_gaussian_rasterization custom_rasterizer nvdiffrec"
+            submodule: ""
+          - group: sparse
+            components: "cumm spconv"
+            submodule: ""
+          - group: geometry
+            components: "nvdiffrast cumesh flex_gemm o_voxel"
+            submodule: ""
+          - group: acceleration
+            components: "xformers bitsandbytes"
+            submodule: ""
+          - group: attention
+            components: "flash_attn"
+            submodule: "library/flash-attention"
+    env:
+      TORCH_CUDA_ARCH_LIST: "8.9"
+      MAX_JOBS: "2"
+      CMAKE_BUILD_PARALLEL_LEVEL: "2"
+      CMAKE_GENERATOR: Ninja
+      COMPONENTS: ${{ matrix.components }}
+      SELECTED_SUBMODULE: ${{ matrix.submodule }}
+      PYTHONUTF8: "1"
+      PYTHONIOENCODING: utf-8
+      DISTUTILS_USE_SDK: "1"
+      MSSdk: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Initialize selected source
+        shell: pwsh
+        run: |
+          git config --local core.longpaths true
+          if ($env:SELECTED_SUBMODULE) {
+            git submodule update --init --recursive $env:SELECTED_SUBMODULE
+            if ($LASTEXITCODE -ne 0) { throw "Submodule checkout failed" }
+          }
+      - name: Prepare CUDA Toolkit 12.8.1 from NVIDIA redistributable archives
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $root = Join-Path $env:RUNNER_TEMP 'cuda128'
+          New-Item -ItemType Directory -Force $root | Out-Null
+          $env:SINDRE_CUDA_ROOT = $root
+          python scripts/prepare_windows_cuda.py
+          if ($LASTEXITCODE -ne 0) { throw "CUDA preparation failed" }
+          "CUDA_HOME=$root" >> $env:GITHUB_ENV
+          "CUDA_PATH=$root" >> $env:GITHUB_ENV
+          "$root\bin" >> $env:GITHUB_PATH
+          & "$root\bin\nvcc.exe" --version
+          if ($LASTEXITCODE -ne 0) { throw "nvcc unavailable" }
+      - name: Prepare pinned Torch environment
+        shell: pwsh
+        run: |
+          python -m pip install --no-cache-dir torch==2.7.1 --index-url https://download.pytorch.org/whl/cu128
+          if ($LASTEXITCODE -ne 0) { throw "Torch install failed" }
+          python -m pip install --no-cache-dir setuptools wheel packaging ninja numpy trimesh pybind11 scikit-build-core trove-classifiers cmake Cython scipy einops pccm ccimport fire psutil typing_extensions
+          if ($LASTEXITCODE -ne 0) { throw "Build dependencies failed" }
+      - name: Compile selected CUDA extensions with MSVC
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vs = & $vswhere -latest -products '*' -version '[17.0,18.0)' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (-not $vs) { throw "Visual Studio 2022 C++ toolchain missing" }
+          $vcvars = Join-Path $vs 'VC\Auxiliary\Build\vcvars64.bat'
+          $script = Join-Path $env:RUNNER_TEMP 'compile-components.cmd'
+          $report = Join-Path $env:RUNNER_TEMP 'windows-components'
+          $argsList = (($env:COMPONENTS -split ' ') | ForEach-Object { "--component $_" }) -join ' '
+          @"
+          @echo off
+          call "$vcvars"
+          if errorlevel 1 exit /b 1
+          where cl
+          if errorlevel 1 exit /b 1
+          python scripts/build.py $argsList --output "$report"
+          exit /b %errorlevel%
+          "@ | Set-Content -Path $script -Encoding ascii
+          & cmd.exe /d /c $script
+          if ($LASTEXITCODE -ne 0) { throw "Windows native compile failed" }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-component-${{ matrix.group }}
+          path: ${{ runner.temp }}/windows-components/build-report.json
