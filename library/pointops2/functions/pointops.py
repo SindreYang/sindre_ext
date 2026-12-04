@@ -74,7 +74,7 @@ class Grouping(Function):
         idx, = ctx.saved_tensors
         m, nsample, c = grad_output.shape
         grad_input = torch.cuda.FloatTensor(n, c).zero_()
-        pointops_cuda.grouping_backward_cuda(m, nsample, c, grad_output, idx, grad_input)
+        pointops_cuda.grouping_backward_cuda(m, nsample, c, grad_output.contiguous(), idx, grad_input)
         return grad_input, None
 
 grouping = Grouping.apply

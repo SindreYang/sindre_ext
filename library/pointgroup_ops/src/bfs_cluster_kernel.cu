@@ -6,6 +6,7 @@ All Rights Reserved 2020.
 #include <stdio.h>
 #include <stdlib.h>
 #include <time.h>
+#include <c10/cuda/CUDAException.h>
 
 #define TOTAL_THREADS 1024
 #define THREADS_PER_BLOCK 512
@@ -61,31 +62,24 @@ __global__ void ballquery_batch_p_cuda_(int n, int meanActive, float radius, con
 }
 
 
-int ballquery_batch_p_cuda(int n, int meanActive, float radius, const float *xyz, const int *batch_idxs, const int *batch_offsets, int *idx, int *start_len, cudaStream_t stream) {
+int ballquery_batch_p_cuda(int n, int meanActive, float radius, const float *xyz, const int *batch_idxs, const int *batch_offsets, int *idx, int *start_len, int *p_cumsum, cudaStream_t stream) {
     // param xyz: (n, 3)
     // param batch_idxs: (n)
     // param batch_offsets: (B + 1)
     // output idx: (n * meanActive) dim 0 for number of points in the ball, idx in n
     // output start_len: (n, 2), int
 
-    cudaError_t err;
-
     dim3 blocks(DIVUP(n, THREADS_PER_BLOCK));
     dim3 threads(THREADS_PER_BLOCK);
 
     int cumsum = 0;
-    int* p_cumsum;
-    cudaMalloc((void**)&p_cumsum, sizeof(int));
-    cudaMemcpy(p_cumsum, &cumsum, sizeof(int), cudaMemcpyHostToDevice);
+    C10_CUDA_CHECK(cudaMemsetAsync(p_cumsum, 0, sizeof(int), stream));
 
     ballquery_batch_p_cuda_<<<blocks, threads, 0, stream>>>(n, meanActive, radius, xyz, batch_idxs, batch_offsets, idx, start_len, p_cumsum);
 
-    err = cudaGetLastError();
-    if (cudaSuccess != err) {
-        fprintf(stderr, "CUDA kernel failed : %s\n", cudaGetErrorString(err));
-        exit(-1);
-    }
-
-    cudaMemcpy(&cumsum, p_cumsum, sizeof(int), cudaMemcpyDeviceToHost);
+    // 将错误交给 PyTorch 异常机制，不能终止调用方进程。
+    C10_CUDA_KERNEL_LAUNCH_CHECK();
+    C10_CUDA_CHECK(cudaMemcpyAsync(&cumsum, p_cumsum, sizeof(int), cudaMemcpyDeviceToHost, stream));
+    C10_CUDA_CHECK(cudaStreamSynchronize(stream));
     return cumsum;
 }

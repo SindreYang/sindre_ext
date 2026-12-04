@@ -63,6 +63,58 @@ def check_geometry():
 
 
 
+
+def check_point_cloud():
+    """验证核心点云邻域、采样、特征聚合梯度和连通分组。"""
+    from sindre_ext import pointops, pointops2, pointgroup_ops
+
+    coords = torch.tensor([[0., 0., 0.], [1., 0., 0.], [4., 0., 0.], [10., 0., 0.]],
+                          device="cuda")
+    query = torch.tensor([[0.2, 0., 0.], [9.5, 0., 0.]], device="cuda")
+    offset = torch.tensor([4], dtype=torch.int32, device="cuda")
+    qoffset = torch.tensor([2], dtype=torch.int32, device="cuda")
+    for idx, dist in (pointops.knn_query(1, coords, offset, query, qoffset),
+                      pointops2.knnquery(1, coords, query, offset, qoffset)):
+        torch.testing.assert_close(idx.flatten().long(), torch.tensor([0, 3], device="cuda"))
+        torch.testing.assert_close(dist.flatten(), torch.tensor([0.2, 0.5], device="cuda"))
+    for sampled in (pointops.farthest_point_sampling(coords, offset, qoffset),
+                    pointops2.furthestsampling(coords, offset, qoffset)):
+        assert sampled.numel() == 2 and sampled.unique().numel() == 2
+        assert sampled.min() >= 0 and sampled.max() < len(coords)
+        torch.testing.assert_close(torch.abs(coords[sampled.long()[0], 0] - coords[sampled.long()[1], 0]),
+                                   torch.tensor(10., device="cuda"))
+    indices = torch.tensor([[0, 2], [2, 1]], device="cuda", dtype=torch.int32)
+    for grouping in (pointops.grouping2, pointops2.grouping):
+        feat = torch.arange(8, device="cuda", dtype=torch.float32).reshape(4, 2).requires_grad_()
+        grouped = grouping(feat, indices)
+        torch.testing.assert_close(grouped, feat.detach()[indices.long()])
+        grouped.sum().backward()
+        torch.testing.assert_close(feat.grad, torch.tensor([[1., 1.], [1., 1.], [2., 2.], [0., 0.]], device="cuda"))
+    print("OP PASS pointops and pointops2 KNN, FPS and grouping backward", flush=True)
+
+    # 两个批次坐标重叠也不能跨批次连接；邻域计数从不足容量自动扩展。
+    xyz = torch.tensor([[0., 0., 0.], [0.2, 0., 0.], [0., 0., 0.], [0.2, 0., 0.]], device="cuda")
+    batches = torch.tensor([0, 0, 1, 1], device="cuda", dtype=torch.int32)
+    offsets = torch.tensor([0, 2, 4], device="cuda", dtype=torch.int32)
+    # 非默认 stream 验证临时计数器与查询内核的执行顺序。
+    stream = torch.cuda.Stream()
+    stream.wait_stream(torch.cuda.current_stream())
+    with torch.cuda.stream(stream):
+        for _ in range(10):
+            neighbors, start_len = pointgroup_ops.ballquery_batch_p(xyz, batches, offsets, 0.5, 1)
+    stream.synchronize()
+    neighbors, start_len = neighbors.cpu(), start_len.cpu()
+    torch.testing.assert_close(start_len[:, 1], torch.full((4,), 2, dtype=torch.int32))
+    for i, (start, length) in enumerate(start_len.tolist()):
+        torch.testing.assert_close(neighbors[start:start + length].sort().values,
+                                   torch.tensor([i // 2 * 2, i // 2 * 2 + 1], dtype=torch.int32))
+    clusters, cluster_offsets = pointgroup_ops.bfs_cluster(
+        torch.ones(4, dtype=torch.int32), neighbors, start_len, 2)
+    torch.testing.assert_close(cluster_offsets, torch.tensor([0, 2, 4], dtype=torch.int32))
+    torch.testing.assert_close(clusters[:, 1].sort().values, torch.arange(4, dtype=torch.int32))
+    print("OP PASS pointgroup_ops batched ball query, stream and BFS", flush=True)
+
+
 def check_graph_and_acceleration():
     """验证图计算原生算子、注意力与量化的数值结果。"""
     from sindre_ext import torch_sparse, torch_cluster, torch_spline_conv, xformers, bitsandbytes
@@ -230,6 +282,7 @@ def main():
     assert features.grad is not None and torch.isfinite(features.grad).all()
     check_geometry()
     check_graph_and_acceleration()
+    check_point_cloud()
     print("CUDA native smoke passed", flush=True)
 
 
