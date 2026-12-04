@@ -3,7 +3,7 @@ name: Windows component CUDA compile
 on:
   push:
     branches: ["feat/**"]
-    paths: [".github/workflows/windows-component-compile.yml", "scripts/prepare_windows_cuda.py", "scripts/prepare_windows_cuobjdump.py", "scripts/build.py", "library/components.json", "library/pytorch3d", "library/flash-attention"]
+    paths: [".github/workflows/windows-component-compile.yml", "scripts/prepare_windows_cuda.py", "scripts/prepare_windows_cuobjdump.py", "scripts/patches/windows-cuda-acceptance.patch", "scripts/build.py", "library/components.json", "library/pytorch3d", "library/flash-attention"]
   workflow_dispatch:
 permissions:
   contents: read
@@ -57,9 +57,16 @@ jobs:
       MSSdk: "1"
     steps:
       - uses: actions/checkout@v4
+      # Only Windows jobs apply this patch; it must not retrigger the verified Linux GPU build.
+      - name: Apply Windows CUDA compatibility and verification changes
+        shell: bash
+        run: git apply --check scripts/patches/windows-cuda-acceptance.patch && git apply scripts/patches/windows-cuda-acceptance.patch
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Test Windows native architecture verification
+        if: matrix.group == 'core'
+        run: python -m unittest discover -s tests -p test_cuda_arch.py -v
       - name: Initialize selected source
         shell: pwsh
         run: |
@@ -146,6 +153,10 @@ jobs:
       PYTHONUTF8: "1"
     steps:
       - uses: actions/checkout@v4
+      # Only Windows jobs apply this patch; it must not retrigger the verified Linux GPU build.
+      - name: Apply Windows CUDA compatibility and verification changes
+        shell: bash
+        run: git apply --check scripts/patches/windows-cuda-acceptance.patch && git apply scripts/patches/windows-cuda-acceptance.patch
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -179,7 +190,7 @@ jobs:
           New-Item -ItemType Directory -Force $root | Out-Null
           python -c "import sys,zipfile; zipfile.ZipFile(sys.argv[1]).extractall(sys.argv[2])" $wheel.FullName $root
           if ($LASTEXITCODE -ne 0) { throw "Wheel extraction failed" }
-          python scripts/audit_cuda_arch.py --root $root --cuobjdump $cuobjdump --output "$env:RUNNER_TEMP\windows-cuda-arch-report.json" --strict
+          python scripts/audit_cuda_arch.py --root $root --cuobjdump $cuobjdump --output "$env:RUNNER_TEMP\windows-cuda-arch-report.json" --strict-windows-native
           if ($LASTEXITCODE -ne 0) { throw "Windows CUDA architecture audit failed" }
       - uses: actions/upload-artifact@v4
         with:
@@ -232,5 +243,5 @@ jobs:
           Get-ChildItem Env: | Where-Object { $_.Name -match '^(CUDA_PATH.*|CUDA_HOME|INCLUDE|LIB|LIBPATH|PYTHONPATH|PYTHONHOME|VCToolsInstallDir|VSINSTALLDIR)$' } | ForEach-Object { Remove-Item "Env:$($_.Name)" }
           $env:PATH = "$env:RUNNER_TEMP\portable-venv\Scripts;$env:SystemRoot\System32;$env:SystemRoot"
           Set-Location "$env:RUNNER_TEMP"
-          & $py -I -c "import torch, sindre_ext, importlib; assert torch.version.cuda=='12.8'; names=sindre_ext.get_extensions(); assert len(names)==25; mods=[getattr(sindre_ext,n) for n in names]; [importlib.import_module('sindre_ext.'+n+'._C') for n in ('pointops','pointops2','pointgroup_ops','diso')]; import xformers.ops; import spconv.pytorch; import cumm.core_cc; print('CLEAN INSTALL PASS',len(mods))"
+          & $py -I -c "import torch, sindre_ext, importlib; assert torch.version.cuda=='12.8'; names=sindre_ext.get_extensions(); assert len(names)==25; mods=[getattr(sindre_ext,n) for n in names]; [importlib.import_module('sindre_ext.'+n+'._C') for n in ('pointops','pointops2','pointgroup_ops','diso')]; import xformers.ops, xformers._cpp_lib as xf; assert xf._cpp_library_load_exception is None and xf._built_with_cuda; import spconv.pytorch; import cumm.core_cc; print('CLEAN INSTALL PASS',len(mods))"
           if ($LASTEXITCODE -ne 0) { throw "Cross-runner import failed" }
