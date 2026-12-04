@@ -55,7 +55,7 @@ export PATH="$deps/bin:$PATH"
 testdir="$out/test-packages"
 "$py" -m pip install --no-deps --target "$testdir" "$out"/sindre_ext-*.whl
 # 检查真实 cubin/PTX，而不是将构建架构声明当作二进制覆盖证明。
-"$py" scripts/audit_cuda_arch.py --root "$testdir" --cuobjdump "$CUDA_HOME/bin/cuobjdump" --output "$out/cuda-arch-report.json"
+"$py" scripts/audit_cuda_arch.py --root "$testdir" --cuobjdump "$CUDA_HOME/bin/cuobjdump" --output "$out/cuda-arch-report.json" --strict
 # 普通运行依赖单独安装，不将 Torch 或其他 CUDA 扩展重复安装到验收目录。
 runtime_deps="$out/runtime-deps"
 "$py" -m pip install --disable-pip-version-check --target "$runtime_deps" pygltflib

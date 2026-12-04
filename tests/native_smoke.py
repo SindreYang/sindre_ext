@@ -103,13 +103,22 @@ def main():
     import spconv.pytorch as spconv
     importlib.import_module("cumm.core_cc")
     importlib.import_module("spconv.core_cc")
-    # 独立检查 cumm TensorView 设备填充，而非只依赖 spconv 间接使用。
+    # 上游默认不链接 CUDA Driver API，非零 GPU full 需要 TV_USE_CUDA_DRIVER。
+    # 保持其可移植构建方式，独立验收已支持的设备分配、非零数据复制与原地清零。
     from cumm import tensorview as tv
     import numpy as np
-    filled = tv.full([64], 2.5, dtype=np.float32, device=0)
+    assert not tv.is_cpu_only()
+    expected = np.arange(64, dtype=np.float32) * 0.25 - 3.0
+    device_tensor = tv.from_numpy(expected).cuda()
     torch.cuda.synchronize()
-    np.testing.assert_array_equal(filled.cpu().numpy(), np.full((64,), 2.5, dtype=np.float32))
-    print("OP PASS cumm TensorView device fill", flush=True)
+    np.testing.assert_array_equal(device_tensor.cpu().numpy(), expected)
+    device_tensor.zero_()
+    torch.cuda.synchronize()
+    np.testing.assert_array_equal(device_tensor.cpu().numpy(), np.zeros_like(expected))
+    zeros = tv.zeros([64], dtype=np.float32, device=0)
+    torch.cuda.synchronize()
+    np.testing.assert_array_equal(zeros.cpu().numpy(), np.zeros_like(expected))
+    print("OP PASS cumm TensorView CUDA allocation, roundtrip and zero", flush=True)
     x = torch.arange(8, device="cuda", dtype=torch.float32).requires_grad_()
     idx = torch.tensor([0,0,0,0,1,1,1,1], device="cuda")
     sums = torch_scatter.scatter_add(x, idx)
