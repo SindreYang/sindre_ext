@@ -3,7 +3,7 @@ name: Native CUDA wheel
 on:
   push:
     branches: ["feat/unified-cuda-extensions"]
-    paths: [".github/workflows/native-ci.yml", "scripts/runner_build.sh", "scripts/build.py", "library/components.json", "sindre_ext/manifest.json", "tests/native_smoke.py"]
+    paths: [".github/workflows/native-ci.yml", "scripts/runner_build.sh", "scripts/build.py", "library/components.json", "sindre_ext/manifest.json", "tests/native_smoke.py", "scripts/audit_cuda_arch.py"]
   workflow_dispatch:
 permissions:
   contents: read
@@ -40,3 +40,4 @@ jobs:
           path: |
             /home/elos/project/sindre_ext/wheels/runner/${{ github.run_id }}-${{ github.run_attempt }}/build-report.json
             /home/elos/project/sindre_ext/wheels/runner/${{ github.run_id }}-${{ github.run_attempt }}/pack-report.json
+            /home/elos/project/sindre_ext/wheels/runner/${{ github.run_id }}-${{ github.run_attempt }}/cuda-arch-report.json
