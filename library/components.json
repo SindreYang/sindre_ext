@@ -154,7 +154,8 @@
         "repo": "JeffreyXiang/FlexGEMM",
         "ref": "6dd94a859c26ee8246888502eada3dd8ad85532e",
         "path": "."
-      }
+      },
+      "build_cache_key": "windows-explicit-tensor-v1"
     },
     {
       "name": "o_voxel",
@@ -190,7 +191,8 @@
       },
       "env": {
         "FORCE_CUDA": "1"
-      }
+      },
+      "build_cache_key": "windows-nvtx3-v1"
     },
     {
       "name": "torch_scatter",

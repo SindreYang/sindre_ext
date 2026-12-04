@@ -82,6 +82,31 @@ def build_component(component, scratch, dependency_path):
         if old not in text:
             raise RuntimeError("PyTorch3D MSVC 编译参数已变化")
         setup.write_text(text.replace(old, 'extra_compile_args = {"cxx": ["/std:c++17"]}', 1), encoding="utf-8")
+    if name == "pyg_lib" and sys.platform == "win32":
+        # Torch 2.7.1 的 CMake 默认在源码目录找 NVTX3；指定 Toolkit 内的正式头文件，
+        # 避免错误回退到 CUDA 12.8 已不再提供的旧 nvToolsExt 链接目标。
+        from torch.utils.cpp_extension import CUDA_HOME
+        nvtx = Path(CUDA_HOME) / "include" if CUDA_HOME else None
+        if not nvtx or not (nvtx / "nvtx3" / "nvToolsExt.h").is_file():
+            raise RuntimeError("CUDA Toolkit 缺少 NVTX3 头文件")
+        cmake = src / "CMakeLists.txt"
+        text = cmake.read_text(encoding="utf-8")
+        old = "find_package(Torch REQUIRED)"
+        if text.count(old) != 1:
+            raise RuntimeError("pyg_lib Torch CMake 入口已变化")
+        cmake.write_text(text.replace(old, 'set(nvtx3_dir "' + nvtx.as_posix() +
+                         '" CACHE PATH "CUDA NVTX3 headers" FORCE)\n' + old, 1), encoding="utf-8")
+    if name == "flex_gemm" and sys.platform == "win32":
+        # 泛型 lambda 中 auto 的初始化依赖模板参数，MSVC/NVCC 无法稳定解析 data_ptr<T>。
+        # 显式 Tensor 类型消除依赖名歧义，不修改算法、数据类型或 CUDA kernel。
+        source = src / "flex_gemm/kernels/cuda/spconv/sparse_neighbor_map.cu"
+        text = source.read_text(encoding="utf-8")
+        for old, new in (("auto expanded_keys = torch::empty(", "torch::Tensor expanded_keys = torch::empty("),
+                         ("auto valid_keys = std::get<0>(unique_results);", "torch::Tensor valid_keys = std::get<0>(unique_results);")):
+            if old not in text:
+                raise RuntimeError("FlexGEMM 泛型 lambda 源码已变化")
+            text = text.replace(old, new)
+        source.write_text(text, encoding="utf-8")
     if name == "diff_gaussian_rasterization":
         header = src / "cuda_rasterizer" / "rasterizer_impl.h"
         original = header.read_text(encoding="utf-8")
