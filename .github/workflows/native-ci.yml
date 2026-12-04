@@ -27,9 +27,22 @@ jobs:
       - name: Initialize retained native submodules
         timeout-minutes: 20
         run: |
-          git submodule update --init --recursive library/pytorch3d library/diso
-          git submodule update --init library/flash-attention
-          git -C library/flash-attention submodule update --init csrc/cutlass
+          # 仅清理 Actions 独立 checkout，不触碰 SINDRE_PROJECT 或 AI venv。
+          # 自托管 runner 会保留旧子模块工作树；退役组件和 ROCm CK 不参与 CUDA 构建。
+          git submodule deinit -f -- library/CLIP library/MONAI
+          git submodule update --init --force --recursive library/pytorch3d library/diso
+          git submodule update --init --force library/flash-attention
+          git -C library/flash-attention submodule deinit -f -- csrc/composable_kernel
+          git -C library/flash-attention submodule update --init --force csrc/cutlass
+          git submodule foreach --recursive 'git clean -ffdx'
+          git submodule status --recursive
+          dirty="$(git status --porcelain --untracked-files=no --ignore-submodules=none)"
+          if [[ -n "$dirty" ]]; then
+            printf '%s\n' "$dirty"
+            git submodule foreach --recursive 'git status --short --untracked-files=no'
+            echo "::error::Actions checkout contains tracked changes after initialization"
+            exit 1
+          fi
       - name: Detect existing CUDA environment and build
         shell: bash
         run: bash scripts/runner_build.sh
