@@ -3,7 +3,7 @@ name: Windows component CUDA compile
 on:
   push:
     branches: ["feat/**"]
-    paths: [".github/workflows/windows-component-compile.yml", "scripts/prepare_windows_cuda.py", "scripts/build.py", "library/components.json", "library/pytorch3d", "library/flash-attention"]
+    paths: [".github/workflows/windows-component-compile.yml", "scripts/prepare_windows_cuda.py", "scripts/prepare_windows_cuobjdump.py", "scripts/build.py", "library/components.json", "library/pytorch3d", "library/flash-attention"]
   workflow_dispatch:
 permissions:
   contents: read
@@ -169,10 +169,8 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $cuda = Join-Path $env:RUNNER_TEMP 'cuda-audit'
-          New-Item -ItemType Directory -Force $cuda | Out-Null
-          $env:SINDRE_CUDA_ROOT = $cuda
-          python scripts/prepare_windows_cuda.py
-          if ($LASTEXITCODE -ne 0) { throw "CUDA audit toolkit preparation failed" }
+          python scripts/prepare_windows_cuobjdump.py --root $cuda
+          if ($LASTEXITCODE -ne 0) { throw "CUDA cuobjdump preparation failed" }
           $cuobjdump = Join-Path $cuda 'bin\cuobjdump.exe'
           if (!(Test-Path $cuobjdump)) { throw "cuobjdump.exe missing from CUDA nvcc redistributable" }
           $wheel = Get-ChildItem "$env:RUNNER_TEMP\unified" -Filter *.whl
