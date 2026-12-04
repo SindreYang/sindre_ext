@@ -131,6 +131,16 @@ def build_component(component, scratch, dependency_path):
             raise RuntimeError("pyg_lib Torch CMake 入口已变化")
         cmake.write_text(text.replace(old, 'set(nvtx3_dir "' + nvtx.as_posix() +
                          '" CACHE PATH "CUDA NVTX3 headers" FORCE)\n' + old, 1), encoding="utf-8")
+    if name == "o_voxel":
+        # GCC 接受非标准 double 字面量 d 后缀，MSVC 拒绝；标准浮点字面量默认就是 double。
+        grid = src / "src/convert/flexible_dual_grid.cpp"
+        source = grid.read_text(encoding="utf-8")
+        for old, new in (("segment_length < 1e-6d", "segment_length < 1e-6"),
+                         ("dir[axis] == 0.0d", "dir[axis] == 0.0")):
+            if source.count(old) != 1:
+                raise RuntimeError(f"o_voxel literal source changed: {old}")
+            source = source.replace(old, new, 1)
+        grid.write_text(source, encoding="utf-8")
     if name == "flex_gemm" and sys.platform == "win32":
         # 泛型 lambda 中 auto 的初始化依赖模板参数，MSVC/NVCC 无法稳定解析 data_ptr<T>。
         # 显式 Tensor 类型消除依赖名歧义，不修改算法、数据类型或 CUDA kernel。

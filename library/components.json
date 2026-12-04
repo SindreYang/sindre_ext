@@ -169,7 +169,9 @@
         "cumesh",
         "flex_gemm",
         "nvdiffrast"
-      ]
+      ],
+      "build_cache_key": "portable-double-literals-v1",
+      "note": "标准 C++ double 字面量，兼容 MSVC；不改变数值或 QEF/DDA 算法"
     },
     {
       "name": "nvdiffrec",
