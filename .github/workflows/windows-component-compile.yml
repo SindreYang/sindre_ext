@@ -190,6 +190,13 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 3
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-cuda-arch-audit
+          path: ${{ runner.temp }}/windows-cuda-arch-report.json
+          if-no-files-found: ignore
+          retention-days: 3
 
   clean_install:
     needs: assemble
@@ -229,11 +236,3 @@ jobs:
           Set-Location "$env:RUNNER_TEMP"
           & $py -I -c "import torch, sindre_ext, importlib; assert torch.version.cuda=='12.8'; names=sindre_ext.get_extensions(); assert len(names)==25; mods=[getattr(sindre_ext,n) for n in names]; [importlib.import_module('sindre_ext.'+n+'._C') for n in ('pointops','pointops2','pointgroup_ops','diso')]; import xformers.ops; import spconv.pytorch; import cumm.core_cc; print('CLEAN INSTALL PASS',len(mods))"
           if ($LASTEXITCODE -ne 0) { throw "Cross-runner import failed" }
-
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: windows-cuda-arch-audit
-          path: ${{ runner.temp }}/windows-cuda-arch-report.json
-          if-no-files-found: ignore
-          retention-days: 3
