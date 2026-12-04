@@ -4,8 +4,9 @@ import json
 from pathlib import Path
 
 from .manager import check, download, get_environment, get_extensions, get_installed, is_available
+from .compatibility import get_gpu_compatibility, require_gpu_feature
 
-__all__ = ["check", "download", "get_environment", "get_extensions", "get_installed", "is_available"]
+__all__ = ["check", "download", "get_environment", "get_extensions", "get_installed", "is_available", "get_gpu_compatibility", "require_gpu_feature"]
 
 
 def _check_abi():

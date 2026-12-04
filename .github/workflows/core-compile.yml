@@ -10,13 +10,13 @@ permissions:
 jobs:
   compile:
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
         component: [pointops, pointops2, pointgroup_ops, diso]
     env:
-      TORCH_CUDA_ARCH_LIST: "8.9"
+      TORCH_CUDA_ARCH_LIST: "8.6;8.9;12.0+PTX"
       MAX_JOBS: "2"
       CUDA_HOME: /usr/local/cuda-12.8
     steps:

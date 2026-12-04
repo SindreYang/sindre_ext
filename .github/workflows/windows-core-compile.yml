@@ -13,9 +13,9 @@ concurrency:
 jobs:
   compile:
     runs-on: windows-2022
-    timeout-minutes: 90
+    timeout-minutes: 150
     env:
-      TORCH_CUDA_ARCH_LIST: "8.9"
+      TORCH_CUDA_ARCH_LIST: "8.6;8.9;12.0+PTX"
       MAX_JOBS: "2"
       PYTHONUTF8: "1"
       PYTHONIOENCODING: utf-8
@@ -69,7 +69,7 @@ jobs:
           if errorlevel 1 exit /b 1
           where cl
           if errorlevel 1 exit /b 1
-          python scripts/build.py --component pointops --component pointops2 --component pointgroup_ops --component diso --output "$report"
+          python scripts/build.py --component pointops --component pointops2 --component pointgroup_ops --component diso --retain-core-diagnostic --output "$report"
           exit /b %errorlevel%
           "@ | Set-Content -Path $script -Encoding ascii
           & cmd.exe /d /c $script
@@ -79,3 +79,50 @@ jobs:
         with:
           name: windows-core-build-report
           path: ${{ runner.temp }}/windows-core/build-report.json
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-core-diagnostic-wheel
+          path: ${{ runner.temp }}/windows-core/diagnostic-core/*.whl
+          if-no-files-found: error
+          retention-days: 7
+
+  clean_install:
+    needs: compile
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    timeout-minutes: 30
+    env:
+      PYTHONUTF8: "1"
+      PYTHONIOENCODING: utf-8
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-core-diagnostic-wheel
+          path: ${{ runner.temp }}/portable-wheel
+      - name: Install on a separate clean runner without CUDA Toolkit or compiler PATH
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          python -m venv "$env:RUNNER_TEMP\portable-venv"
+          if ($LASTEXITCODE -ne 0) { throw "venv failed" }
+          $py = "$env:RUNNER_TEMP\portable-venv\Scripts\python.exe"
+          & $py -m pip install --no-cache-dir torch==2.7.1 --index-url https://download.pytorch.org/whl/cu128
+          if ($LASTEXITCODE -ne 0) { throw "Torch install failed" }
+          $wheel = Get-ChildItem "$env:RUNNER_TEMP\portable-wheel" -Filter *.whl
+          if (@($wheel).Count -ne 1) { throw "expected a single diagnostic wheel" }
+          & $py -m pip install --no-cache-dir $wheel.FullName
+          if ($LASTEXITCODE -ne 0) { throw "wheel install failed" }
+          & $py -m pip check
+          if ($LASTEXITCODE -ne 0) { throw "dependency check failed" }
+          Get-ChildItem Env: | Where-Object { $_.Name -match '^(CUDA_PATH.*|CUDA_HOME|INCLUDE|LIB|LIBPATH|PYTHONPATH|PYTHONHOME|VCToolsInstallDir|VSINSTALLDIR)$' } | ForEach-Object { Remove-Item "Env:$($_.Name)" }
+          $env:PATH = "$env:RUNNER_TEMP\portable-venv\Scripts;$env:SystemRoot\System32;$env:SystemRoot"
+          Set-Location "$env:RUNNER_TEMP"
+          & $py -I -c "import torch, sindre_ext, importlib; assert torch.version.cuda=='12.8'; from pathlib import Path; root=Path(sindre_ext.__file__).resolve().parent; names=('pointops','pointops2','pointgroup_ops','diso'); mods=[importlib.import_module('sindre_ext.'+n+'._C') for n in names]; assert all(Path(m.__file__).resolve().is_relative_to(root) and m.__file__.endswith('.pyd') for m in mods); print('CLEAN INSTALL PASS', [m.__file__ for m in mods])"
+          if ($LASTEXITCODE -ne 0) { throw "cross-runner native import failed" }

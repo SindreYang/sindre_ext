@@ -15,7 +15,8 @@ from packaging.utils import canonicalize_name, parse_wheel_filename
 from packaging.requirements import Requirement
 
 ROOT = Path(__file__).resolve().parents[1]
-COMPONENTS = json.loads((ROOT / "library/components.json").read_text(encoding="utf-8"))["components"]
+PLAN = json.loads((ROOT / "library/components.json").read_text(encoding="utf-8"))
+COMPONENTS = PLAN["components"]
 
 
 def run(args, **kwargs):
@@ -91,6 +92,13 @@ def build_component(component, scratch, dependency_path):
             raise RuntimeError(f"{name}: 上游源码导入入口已变化")
         setup.write_text(source.replace(anchor, "sys.path.insert(0, str(Path(__file__).resolve().parent))", 1), encoding="utf-8")
         if name == "cumm":
+            # 旧 cumm 的 arch 白名单早于 Blackwell；允许 12.0，但不宣称旧 GEMM 内核已兼容。
+            common = src / "cumm/common.py"
+            common_text = common.read_text(encoding="utf-8")
+            anchor = "'8.6', '8.9', '9.0'"
+            if anchor not in common_text:
+                raise RuntimeError("cumm 架构白名单已变化，请复核 SM120 适配")
+            common.write_text(common_text.replace(anchor, "'8.6', '8.9', '9.0', '12.0'", 1), encoding="utf-8")
             headers = src / "include"
             constants = src / "cumm/constants.py"
             source = constants.read_text(encoding="utf-8")
@@ -313,11 +321,15 @@ def main():
     parser.add_argument("--component", action="append", choices=[x["name"] for x in COMPONENTS])
     parser.add_argument("--list", action="store_true")
     parser.add_argument("--cache-dir", type=Path, help="当前构建提交与环境隔离的本地中间产物缓存")
+    parser.add_argument("--retain-core-diagnostic", action="store_true", help="仅将四核心诊断 wheel 保存到独立目录供跨机导入测试")
     args = parser.parse_args()
     if args.list:
         for component in COMPONENTS:
             print(component["name"], component["source"])
         return
+    if args.retain_core_diagnostic and set(args.component or []) != {"pointops", "pointops2", "pointgroup_ops", "diso"}:
+        parser.error("--retain-core-diagnostic requires exactly the four core components")
+    os.environ.setdefault("TORCH_CUDA_ARCH_LIST", PLAN["release_targets"]["architectures"])
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=True)
     chosen = set(args.component or [c["name"] for c in COMPONENTS])
@@ -472,6 +484,10 @@ def main():
         if any(x["status"] != "built" for x in report.values()):
             raise SystemExit("部分组件未通过构建；详见 build-report.json，不生成不完整正式 wheel")
         if args.component:
+            if args.retain_core_diagnostic:
+                diagnostic = output / "diagnostic-core"
+                diagnostic.mkdir(exist_ok=True)
+                shutil.copy2(core, diagnostic / core.name)
             print("诊断完成；未生成正式 wheel")
             return
         if not core or len(report) != len(COMPONENTS):

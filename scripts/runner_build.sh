@@ -40,7 +40,7 @@ for candidate in "${rc_toolkits[@]}" "$prefix" /usr/local/cuda-12.8 /usr/local/c
 done
 [[ -n "$CUDA_HOME" ]] || { echo "::error::未找到匹配的 CUDA Toolkit 12.8；不自动安装或覆盖系统 Toolkit"; exit 1; }
 export PATH="$(dirname "$py"):$CUDA_HOME/bin:$PATH"
-export TORCH_CUDA_ARCH_LIST="$("$py" -c 'import torch; a,b=torch.cuda.get_device_capability(); print(f"{a}.{b}")')"
+export TORCH_CUDA_ARCH_LIST="${TORCH_CUDA_ARCH_LIST:-8.6;8.9;12.0+PTX}"
 echo "Selected AI Python=$py CUDA_HOME=$CUDA_HOME ARCH=$TORCH_CUDA_ARCH_LIST"
 # 原 AI venv 直接提供 Torch；额外构建依赖只装到独立目录。
 # 从 venv 再创建 venv 不一定继承原 venv 的 site-packages，因此使用 --target。
@@ -69,8 +69,8 @@ export FLEX_GEMM_AUTOTUNE_CACHE_PATH="$out/flex_gemm-autotune.json"
 export TORCH_EXTENSIONS_DIR="$out/torch-extensions"
 gpu_failed=0
 for device in 0 1; do
-  if ! CUDA_VISIBLE_DEVICES="$device" "$py" -c 'import torch; assert torch.cuda.is_available() and torch.cuda.get_device_capability()==(8,9)'; then
-    echo "::error::预期 GPU $device 不可用或架构不匹配"
+  if ! CUDA_VISIBLE_DEVICES="$device" "$py" -c 'import torch; assert torch.cuda.is_available() and torch.cuda.get_device_capability() in {(8,6),(8,9),(12,0)}'; then
+    echo "::error::预期 GPU $device 不可用或不在 RTX 30/40/50 目标架构内"
     gpu_failed=1
     continue
   fi

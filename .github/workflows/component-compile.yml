@@ -37,14 +37,14 @@ jobs:
   compile:
     needs: select
     runs-on: ubuntu-24.04
-    timeout-minutes: 150
+    timeout-minutes: 300
     strategy:
       fail-fast: false
       max-parallel: 4
       matrix:
         component: ${{ fromJSON(needs.select.outputs.components) }}
     env:
-      TORCH_CUDA_ARCH_LIST: "8.9"
+      TORCH_CUDA_ARCH_LIST: "8.6;8.9;12.0+PTX"
       MAX_JOBS: "2"
       CMAKE_BUILD_PARALLEL_LEVEL: "2"
       CUDA_HOME: /usr/local/cuda-12.8
