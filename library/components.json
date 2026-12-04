@@ -272,8 +272,8 @@
         "FLASH_ATTENTION_FORCE_BUILD": "TRUE",
         "FLASH_ATTN_CUDA_ARCHS": "80;120"
       },
-      "build_cache_key": "flash-sm80-sm120-v1",
-      "note": "SM80 cubin supports SM86/SM89 within major architecture; SM120 requires native Blackwell cubin."
+      "build_cache_key": "flash-2.8.3.post2-sm80-sm120-v2",
+      "note": "v2.8.3.post2 (maintenance/security/gradient overflow fixes); SM80 covers SM86/89 within major architecture; SM120 requires native Blackwell cubin."
     }
   ],
   "release_targets": {
@@ -284,12 +284,15 @@
     "required_gpu_families": [
       "RTX 30",
       "RTX 40",
-      "RTX 50"
+      "RTX 50",
+      "NVIDIA L40",
+      "NVIDIA L40S"
     ],
     "optional_optimization_policy": "fallback_or_explicit_unsupported",
     "platforms": [
       "linux_x86_64",
       "win_amd64"
-    ]
+    ],
+    "source_version_policy": "Prefer newest non-prerelease stable upstream source compatible with pinned Python/Torch/CUDA and all required GPU architectures; freeze immutable commits; require compile, install and GPU regression before accepting an upgrade."
   }
 }

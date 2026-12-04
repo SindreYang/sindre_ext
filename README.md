@@ -21,7 +21,7 @@
 - **Python**：3.12
 - **操作系统**：Windows / Linux
 - **PyTorch**：2.7.x（支持 RTX 50 系；扩展 wheel 按对应的 PyTorch/CUDA 版本选择）
-- **新版统一 wheel 显卡目标**：RTX 30/40/50 全系列（SM86 / SM89 / SM120）；不要求 RTX 20 系及更早显卡兼容。  
+- **新版统一 wheel 显卡目标**：RTX 30/40/50 全系列及 NVIDIA L40/L40S（SM86 / SM89 / SM120）；不要求 RTX 20 系及更早显卡兼容。  
   - 发布前按操作系统与架构完成实机验收；旧版历史 wheel 不继承该声明。  
   - [Nvidia显卡计算能力查询](https://developer.nvidia.com/cuda-gpus)
 - **包管理**：仅支持 pip，已去除 conda 支持
@@ -390,3 +390,7 @@ from sindre_ext import diso, pointops, pointops2, pointgroup_ops
 - FlashAttention 采用 SM80（同代覆盖 SM86/89）和 SM120 原生代码，cumm 的 SM120 白名单已补充；实际内核仍需验证。
 - Windows 正式发布前要求不同机器安装、原生 DLL 加载及 GPU 实测；不依赖构建机源码目录、VS/nvcc PATH 或临时 DLL。独立无 GPU Runner 先验证四核心跨机安装与导入；全量 wheel 与实际 GPU 验收仍待完成。
 - 当前已验证的 Linux 历史产物仅 SM89，多架构新任务开始后不能将历史结果视为 30/50 实测。
+
+
+### 上游源码版本策略
+优先选择与固定 Python/Torch/CUDA ABI、Windows/Linux 及目标显卡兼容的最新正式稳定版本；不追 nightly、RC 或浮动 main。固定 tag 对应的 commit，每次升级单独记录上游变化，必须重新通过构建与功能验收。没有正式发行版的库选择经过复验的固定源码版本。xformers 等与 Torch 紧密绑定的组件不能为了版本号强行升级 Torch。L40/L40S 属于 SM89，纳入必验目标；历史 SM89 wheel 已在 L40S 通过基础实机测试，多架构新版本仍须复验。
