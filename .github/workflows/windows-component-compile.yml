@@ -3,7 +3,7 @@ name: Windows component CUDA compile
 on:
   push:
     branches: ["feat/**"]
-    paths: [".github/workflows/windows-component-compile.yml", "scripts/prepare_windows_cuda.py"]
+    paths: [".github/workflows/windows-component-compile.yml", "scripts/prepare_windows_cuda.py", "scripts/build.py", "library/components.json", "library/pytorch3d", "library/flash-attention"]
   workflow_dispatch:
 permissions:
   contents: read
@@ -60,6 +60,10 @@ jobs:
         shell: pwsh
         run: |
           git config --local core.longpaths true
+          # 仅修改临时 Windows Runner，兼顾长路径支持；生成代码仍放在短路径。
+          if (Test-Path "HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem") {
+            Set-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem" -Name LongPathsEnabled -Type DWord -Value 1
+          }
           if ($env:SELECTED_SUBMODULE) {
             git submodule update --init --recursive $env:SELECTED_SUBMODULE
             if ($LASTEXITCODE -ne 0) { throw "Submodule checkout failed" }
@@ -95,6 +99,8 @@ jobs:
           $vcvars = Join-Path $vs 'VC\Auxiliary\Build\vcvars64.bat'
           $script = Join-Path $env:RUNNER_TEMP 'compile-components.cmd'
           $report = Join-Path $env:RUNNER_TEMP 'windows-components'
+          $scratch = Join-Path ([System.IO.Path]::GetPathRoot($env:RUNNER_TEMP)) "sx"
+          New-Item -ItemType Directory -Force $scratch | Out-Null
           $argsList = (($env:COMPONENTS -split ' ') | ForEach-Object { "--component $_" }) -join ' '
           @"
           @echo off
@@ -102,7 +108,7 @@ jobs:
           if errorlevel 1 exit /b 1
           where cl
           if errorlevel 1 exit /b 1
-          python scripts/build.py $argsList --output "$report"
+          python scripts/build.py $argsList --output "$report" --scratch-dir "$scratch"
           exit /b %errorlevel%
           "@ | Set-Content -Path $script -Encoding ascii
           & cmd.exe /d /c $script

@@ -55,6 +55,17 @@ def build_component(component, scratch, dependency_path):
     env = os.environ.copy()
     env.update(component.get("env", {}))
     env["PYTHONPATH"] = os.pathsep.join(filter(None, [str(dependency_path), env.get("PYTHONPATH")]))
+    if name == "pytorch3d" and sys.platform == "win32":
+        # 不直接修改 git submodule；复制到短路径的临时工作区后再适配 MSVC。
+        copied = scratch / "p3d"
+        shutil.copytree(src, copied, ignore=shutil.ignore_patterns(".git", "build", "*.egg-info", "__pycache__"))
+        src = copied
+        setup = src / "setup.py"
+        text = setup.read_text(encoding="utf-8")
+        old = 'extra_compile_args = {"cxx": ["-std=c++17"]}'
+        if old not in text:
+            raise RuntimeError("PyTorch3D MSVC 编译参数已变化")
+        setup.write_text(text.replace(old, 'extra_compile_args = {"cxx": ["/std:c++17"]}', 1), encoding="utf-8")
     if name == "diff_gaussian_rasterization":
         header = src / "cuda_rasterizer" / "rasterizer_impl.h"
         original = header.read_text(encoding="utf-8")
@@ -320,6 +331,7 @@ def main():
     parser.add_argument("--output", type=Path, default=ROOT / "wheels" / "unified")
     parser.add_argument("--component", action="append", choices=[x["name"] for x in COMPONENTS])
     parser.add_argument("--list", action="store_true")
+    parser.add_argument("--scratch-dir", type=Path, help="临时构建根目录；Windows 推荐短绝对路径")
     parser.add_argument("--cache-dir", type=Path, help="当前构建提交与环境隔离的本地中间产物缓存")
     parser.add_argument("--retain-core-diagnostic", action="store_true", help="仅将四核心诊断 wheel 保存到独立目录供跨机导入测试")
     args = parser.parse_args()
@@ -429,7 +441,9 @@ def main():
         checksum.write_text(sha(dest), encoding="utf-8")
         return dest
 
-    with tempfile.TemporaryDirectory(prefix="sindre-ext-build-", dir=output) as temp:
+    scratch_root = args.scratch_dir.resolve() if args.scratch_dir else output
+    scratch_root.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="b-", dir=scratch_root) as temp:
         scratch = Path(temp)
         dependency_path = scratch / "build-dependencies"
         dependency_path.mkdir()
