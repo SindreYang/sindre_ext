@@ -99,7 +99,7 @@
       "env": {
         "CUMM_DISABLE_JIT": "1"
       },
-      "build_cache_key": "aot-tensorview-sm120-v3",
+      "build_cache_key": "aot-tensorview-sm120-nvcc-v4",
       "note": "v0.7.13 matches spconv 2.3.8 requirement >=0.7.11,<0.8.0"
     },
     {

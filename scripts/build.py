@@ -144,6 +144,22 @@ def build_component(component, scratch, dependency_path):
             raise RuntimeError(f"{name}: 上游源码导入入口已变化")
         setup.write_text(source.replace(anchor, "sys.path.insert(0, str(Path(__file__).resolve().parent))", 1), encoding="utf-8")
         if name == "cumm":
+            # PCCM 部分生成的 CUDA 编译单元未继承公共架构参数，实测落入 nvcc 默认 SM52。
+            # 用 nvcc 自身的进程级参数覆盖本组件所有编译单元（不改变其他组件的环境）。
+            arch_flags = []
+            for arch in env["CUMM_CUDA_ARCH_LIST"].replace(" ", ";").split(";"):
+                if not arch:
+                    continue
+                number = arch.removesuffix("+PTX").replace(".", "")
+                if not number.isdigit():
+                    raise RuntimeError(f"cumm: unsupported CUDA architecture {arch}")
+                arch_flags.append(f"-gencode=arch=compute_{number},code=sm_{number}")
+                if arch.endswith("+PTX"):
+                    arch_flags.append(f"-gencode=arch=compute_{number},code=compute_{number}")
+            if not arch_flags:
+                raise RuntimeError("cumm: CUDA architecture list is empty")
+            env["NVCC_PREPEND_FLAGS"] = " ".join(filter(None, [env.get("NVCC_PREPEND_FLAGS"), *arch_flags]))
+            print("cumm explicit nvcc architectures:", " ".join(arch_flags), flush=True)
             # 旧 cumm 的 arch 白名单早于 Blackwell；允许 12.0，但不宣称旧 GEMM 内核已兼容。
             common = src / "cumm/common.py"
             common_text = common.read_text(encoding="utf-8")
