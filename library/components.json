@@ -240,7 +240,9 @@
       },
       "env": {
         "FORCE_CUDA": "1"
-      }
+      },
+      "build_cache_key": "contiguous-gradient-v1",
+      "note": "修复连续内存假设与零步长反向梯度；不修改数学内核"
     },
     {
       "name": "xformers",

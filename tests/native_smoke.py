@@ -97,8 +97,30 @@ def check_graph_and_acceleration():
     torch.testing.assert_close(result, features.detach() * 3)
     result.sum().backward()
     torch.testing.assert_close(features.grad, torch.full_like(features, 3.))
-    assert weights.grad is not None and torch.isfinite(weights.grad).all()
-    print("OP PASS torch_spline_conv basis and weighting backward", flush=True)
+    # 独立检查权重梯度及 basis 的零步长反传，不能仅检查梯度是否有限。
+    expected_weights = torch.zeros_like(weights)
+    expected_weights.index_add_(0, weight_index.flatten(),
+                                (basis * features.detach()).reshape(-1, 1, 1))
+    torch.testing.assert_close(weights.grad, expected_weights)
+    pseudo_grad = pseudo.detach().requires_grad_()
+    basis_grad, _ = torch_spline_conv.spline_basis(pseudo_grad, ks, opened, 1)
+    basis_grad.sum().backward()
+    torch.testing.assert_close(pseudo_grad.grad, torch.zeros_like(pseudo_grad))
+
+    # 非连续 basis/index 视图和多输入/输出通道，和普通 PyTorch 参考实现逐项比较。
+    basis_view = torch.tensor([[0.75, 0.25], [0.25, 0.75]], device="cuda").t().requires_grad_()
+    index_view = torch.tensor([[0, 1], [1, 0]], device="cuda").t()
+    assert not basis_view.is_contiguous() and not index_view.is_contiguous()
+    x = torch.tensor([[1., 2.], [3., 4.]], device="cuda", requires_grad=True)
+    w = torch.arange(8, device="cuda", dtype=torch.float32).reshape(2, 2, 2).requires_grad_()
+    actual = torch_spline_conv.spline_weighting(x, w, basis_view, index_view)
+    reference = torch.einsum("ei,esio,es->eo", x, w[index_view], basis_view)
+    torch.testing.assert_close(actual, reference)
+    actual_grads = torch.autograd.grad(actual.sum(), (x, w, basis_view))
+    reference_grads = torch.autograd.grad(reference.sum(), (x, w, basis_view))
+    for actual_grad, reference_grad in zip(actual_grads, reference_grads):
+        torch.testing.assert_close(actual_grad, reference_grad)
+    print("OP PASS torch_spline_conv forward, expanded gradients and strided inputs", flush=True)
 
     from xformers import ops as xops
     from xformers.ops.fmha import flash as xf_flash

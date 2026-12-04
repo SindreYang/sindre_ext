@@ -64,6 +64,31 @@ def build_component(component, scratch, dependency_path):
     env = os.environ.copy()
     env.update(component.get("env", {}))
     env["PYTHONPATH"] = os.pathsep.join(filter(None, [str(dependency_path), env.get("PYTHONPATH")]))
+    if name == "torch_spline_conv":
+        # CUDA 内核以连续指针访问张量；sum().backward() 常产生 stride=0 的梯度视图。
+        # 在 C++ 公共入口规范布局，连续张量不复制，避免 Python 包装遗漏 torch.ops 调用。
+        patches = {
+            "csrc/weighting.cpp": (
+                ("auto grad_out = grad_outs[0];", "auto grad_out = grad_outs[0].contiguous();"),
+                ("  weight = weight.contiguous();\n  return SplineWeighting::apply",
+                 "  weight = weight.contiguous();\n  basis = basis.contiguous();\n"
+                 "  weight_index = weight_index.contiguous();\n  return SplineWeighting::apply"),
+            ),
+            "csrc/basis.cpp": (
+                ("auto grad_basis = grad_outs[0];", "auto grad_basis = grad_outs[0].contiguous();"),
+                ("  pseudo = pseudo.contiguous();\n  auto result = SplineBasis::apply",
+                 "  pseudo = pseudo.contiguous();\n  kernel_size = kernel_size.contiguous();\n"
+                 "  is_open_spline = is_open_spline.contiguous();\n  auto result = SplineBasis::apply"),
+            ),
+        }
+        for relative, replacements in patches.items():
+            source_path = src / relative
+            source = source_path.read_text(encoding="utf-8")
+            for old, new in replacements:
+                if source.count(old) != 1:
+                    raise RuntimeError(f"torch_spline_conv source changed: {relative}")
+                source = source.replace(old, new, 1)
+            source_path.write_text(source, encoding="utf-8")
     if name == "xformers":
         # 固定版本 xformers 与新版独立 FlashAttention 的二进制接口不同。
         # 优先使用上游已检查 schema 的 PyTorch 内置后端；不放宽外部版本门槛。
