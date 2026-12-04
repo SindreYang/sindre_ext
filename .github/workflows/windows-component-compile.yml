@@ -1,4 +1,4 @@
-# Windows 非核心组件分组源码编译，不发布诊断 wheel。
+# Windows 分组源码编译、同提交统一打包与独立安装，不发布分组件 wheel。
 name: Windows component CUDA compile
 on:
   push:
@@ -19,6 +19,9 @@ jobs:
       max-parallel: 3
       matrix:
         include:
+          - group: core
+            components: "pointops pointops2 pointgroup_ops diso"
+            submodule: "library/diso"
           - group: point-cloud
             components: "pytorch3d pointnet2_ops simple_knn vox2seq"
             submodule: "library/pytorch3d"
@@ -114,7 +117,7 @@ jobs:
           if errorlevel 1 exit /b 1
           where cl
           if errorlevel 1 exit /b 1
-          python scripts/build.py $argsList --output "$report" --scratch-dir "$scratch"
+          python scripts/build.py $argsList --retain-stage --output "$report" --scratch-dir "$scratch"
           exit /b %errorlevel%
           "@ | Set-Content -Path $script -Encoding ascii
           & cmd.exe /d /c $script
@@ -124,3 +127,85 @@ jobs:
         with:
           name: windows-component-${{ matrix.group }}
           path: ${{ runner.temp }}/windows-components/build-report.json
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-stage-${{ matrix.group }}
+          path: ${{ runner.temp }}/windows-components/stage/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+
+  assemble:
+    needs: compile
+    runs-on: windows-2022
+    timeout-minutes: 45
+    env:
+      TORCH_CUDA_ARCH_LIST: "8.6;8.9;12.0+PTX"
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: windows-stage-*
+          path: ${{ runner.temp }}/stages
+      - name: Assemble exactly one unified wheel
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          python -m pip install --no-cache-dir torch==2.7.1 --index-url https://download.pytorch.org/whl/cu128
+          if ($LASTEXITCODE -ne 0) { throw "Torch install failed" }
+          python -m pip install wheel packaging
+          if ($LASTEXITCODE -ne 0) { throw "Pack dependencies failed" }
+          $scratch = Join-Path ([System.IO.Path]::GetPathRoot($env:RUNNER_TEMP)) "sx"
+          python scripts/build.py --assemble-from "$env:RUNNER_TEMP\stages" --output "$env:RUNNER_TEMP\unified" --scratch-dir "$scratch"
+          if ($LASTEXITCODE -ne 0) { throw "Unified pack failed" }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-unified-candidate
+          path: ${{ runner.temp }}/unified/*.whl
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
+
+  clean_install:
+    needs: assemble
+    runs-on: windows-2025
+    timeout-minutes: 45
+    env:
+      PYTHONUTF8: "1"
+      CUMM_DISABLE_JIT: "1"
+      SPCONV_DISABLE_JIT: "1"
+      CUMM_CUDA_VERSION: "12.8"
+      CUMM_CUDA_ARCH_LIST: "8.6;8.9;12.0+PTX"
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-unified-candidate
+          path: ${{ runner.temp }}/portable-wheel
+      - name: Clean environment install and import without compiler or Toolkit PATH
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          python -m venv "$env:RUNNER_TEMP\portable-venv"
+          if ($LASTEXITCODE -ne 0) { throw "venv failed" }
+          $py = "$env:RUNNER_TEMP\portable-venv\Scripts\python.exe"
+          & $py -m pip install --no-cache-dir torch==2.7.1 --index-url https://download.pytorch.org/whl/cu128
+          if ($LASTEXITCODE -ne 0) { throw "Torch install failed" }
+          $wheel = Get-ChildItem "$env:RUNNER_TEMP\portable-wheel" -Filter *.whl
+          if (@($wheel).Count -ne 1) { throw "Expected one unified wheel" }
+          & $py -m pip install --no-cache-dir $wheel.FullName
+          if ($LASTEXITCODE -ne 0) { throw "Wheel install failed" }
+          & $py -m pip check
+          if ($LASTEXITCODE -ne 0) { throw "Dependency check failed" }
+          Get-ChildItem Env: | Where-Object { $_.Name -match '^(CUDA_PATH.*|CUDA_HOME|INCLUDE|LIB|LIBPATH|PYTHONPATH|PYTHONHOME|VCToolsInstallDir|VSINSTALLDIR)$' } | ForEach-Object { Remove-Item "Env:$($_.Name)" }
+          $env:PATH = "$env:RUNNER_TEMP\portable-venv\Scripts;$env:SystemRoot\System32;$env:SystemRoot"
+          Set-Location "$env:RUNNER_TEMP"
+          & $py -I -c "import torch, sindre_ext, importlib; assert torch.version.cuda=='12.8'; names=sindre_ext.get_extensions(); assert len(names)==25; mods=[getattr(sindre_ext,n) for n in names]; [importlib.import_module('sindre_ext.'+n+'._C') for n in ('pointops','pointops2','pointgroup_ops','diso')]; import xformers.ops; import spconv.pytorch; import cumm.core_cc; print('CLEAN INSTALL PASS',len(mods))"
+          if ($LASTEXITCODE -ne 0) { throw "Cross-runner import failed" }

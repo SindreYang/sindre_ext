@@ -427,6 +427,57 @@ def pack_all(core, built, target, output, scratch):
     print(dest)
 
 
+
+def stage_identity():
+    """同一提交、Python ABI、Torch/CUDA 和架构的分组产物才允许合并。"""
+    import platform
+    import torch
+    return {"commit": subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),
+            "platform": sys.platform, "machine": platform.machine(),
+            "python": list(sys.version_info[:2]), "torch": str(torch.__version__),
+            "cuda": torch.version.cuda, "arch": os.environ["TORCH_CUDA_ARCH_LIST"]}
+
+
+def wheel_digest(path):
+    import hashlib
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def retain_stage(directory, core, built, identity):
+    """保存内部诊断产物和完整性清单；不是独立可发布组件包。"""
+    directory.mkdir()
+    entries = {}
+    wheels = ([("_core", core)] if core else []) + [(c["name"], w) for c, w in built]
+    for name, wheel in wheels:
+        target = directory / name / wheel.name
+        target.parent.mkdir()
+        shutil.copy2(wheel, target)
+        entries[name] = {"filename": wheel.name, "sha256": wheel_digest(target)}
+    (directory / "manifest.json").write_text(json.dumps({"identity": identity, "wheels": entries}, indent=2),
+                                             encoding="utf-8")
+
+
+def load_stages(directory, identity, expected):
+    """拒绝跨提交、跨 ABI、缺失、重复或损坏的中间产物。"""
+    found = {}
+    for manifest in sorted(directory.glob("*/manifest.json")):
+        data = json.loads(manifest.read_text(encoding="utf-8"))
+        if data["identity"] != identity:
+            raise RuntimeError(f"分组产物环境或提交不一致: {manifest}")
+        for name, entry in data["wheels"].items():
+            filename = entry["filename"]
+            if name not in expected or name in found or Path(filename).name != filename or not filename.endswith(".whl"):
+                raise RuntimeError(f"非法或重复分组组件: {name}")
+            wheel = manifest.parent / name / filename
+            if not wheel.is_file() or wheel_digest(wheel) != entry["sha256"]:
+                raise RuntimeError(f"分组 wheel SHA256 不一致: {name}")
+            found[name] = wheel
+    if set(found) != set(expected):
+        raise RuntimeError(f"分组组件不齐全: {sorted(set(expected) - set(found))}")
+    return found
+
+
 def main():
     """全量构建并汇总失败；单模块诊断绝不输出正式 wheel。"""
     parser = argparse.ArgumentParser(description=__doc__)
@@ -436,6 +487,8 @@ def main():
     parser.add_argument("--scratch-dir", type=Path, help="临时构建根目录；Windows 推荐短绝对路径")
     parser.add_argument("--cache-dir", type=Path, help="当前构建提交与环境隔离的本地中间产物缓存")
     parser.add_argument("--retain-core-diagnostic", action="store_true", help="仅将四核心诊断 wheel 保存到独立目录供跨机导入测试")
+    parser.add_argument("--retain-stage", action="store_true", help="仅 CI 分组暂存中间 wheel 和校验清单")
+    parser.add_argument("--assemble-from", type=Path, help="同一构建的所有分组产物目录；仅生成统一 wheel")
     args = parser.parse_args()
     if args.list:
         for component in COMPONENTS:
@@ -443,9 +496,25 @@ def main():
         return
     if args.retain_core_diagnostic and set(args.component or []) != {"pointops", "pointops2", "pointgroup_ops", "diso"}:
         parser.error("--retain-core-diagnostic requires exactly the four core components")
+    if args.retain_stage and (not args.component or args.assemble_from):
+        parser.error("--retain-stage requires component selection")
+    if args.assemble_from and (args.component or args.cache_dir or args.retain_core_diagnostic):
+        parser.error("--assemble-from cannot build selected components")
     os.environ.setdefault("TORCH_CUDA_ARCH_LIST", PLAN["release_targets"]["architectures"])
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=True)
+    if args.assemble_from:
+        externals = [c for c in COMPONENTS if not c["source"].get("core")]
+        found = load_stages(args.assemble_from, stage_identity(),
+                            {"_core", *(c["name"] for c in externals)})
+        scratch_root = args.scratch_dir.resolve() if args.scratch_dir else output
+        scratch_root.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(prefix="b-", dir=scratch_root) as tmp:
+            scratch = Path(tmp)
+            pack_all(found["_core"], [(c, found[c["name"]]) for c in externals],
+                     scratch / "package", output, scratch)
+        (output / "pack-report.json").write_text(json.dumps({"status": "built", "wheel": next(output.glob("sindre_ext-*.whl")).name}, indent=2), encoding="utf-8")
+        return
     chosen = set(args.component or [c["name"] for c in COMPONENTS])
     while True:
         previous = set(chosen)
@@ -600,6 +669,10 @@ def main():
         if any(x["status"] != "built" for x in report.values()):
             raise SystemExit("部分组件未通过构建；详见 build-report.json，不生成不完整正式 wheel")
         if args.component:
+            if args.retain_stage:
+                if selected_core and set(selected_core) != set(core_names):
+                    raise RuntimeError("分组核心必须包含全部四项")
+                retain_stage(output / "stage", core, built, stage_identity())
             if args.retain_core_diagnostic:
                 diagnostic = output / "diagnostic-core"
                 diagnostic.mkdir(exist_ok=True)

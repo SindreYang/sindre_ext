@@ -10,7 +10,7 @@ import tempfile
 import unittest
 import zipfile
 
-from scripts.build import pack_all, unpack_wheel
+from scripts.build import pack_all, unpack_wheel, retain_stage, load_stages
 
 
 class PackTest(unittest.TestCase):
@@ -111,6 +111,27 @@ class PackTest(unittest.TestCase):
             _check_module_origin(spec, package, "simple_knn", records["simple_knn"]["files"])
             with zipfile.ZipFile(next(output.glob("*.whl"))) as z:
                 self.assertIn("simple_knn/__init__.py", z.namelist())
+
+    def test_stage_integrity(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            core = self.make_wheel(root, "sindre_ext", "2.0.0", {"sindre_ext/__init__.py": ""})
+            ext = self.make_wheel(root, "example", "1.0", {"example.py": ""})
+            stages = root / "stages"
+            stages.mkdir()
+            identity = {"commit": "abc", "arch": "8.6;8.9;12.0+PTX"}
+            retain_stage(stages / "core", core, [], identity)
+            retain_stage(stages / "other", None, [({"name": "example"}, ext)], identity)
+            expected = {"_core", "example"}
+            found = load_stages(stages, identity, expected)
+            self.assertEqual(set(found), expected)
+            with self.assertRaisesRegex(RuntimeError, "不一致"):
+                load_stages(stages, {"commit": "other"}, expected)
+            with self.assertRaisesRegex(RuntimeError, "不齐全"):
+                load_stages(stages, identity, expected | {"missing"})
+            found["example"].write_bytes(b"corrupted")
+            with self.assertRaisesRegex(RuntimeError, "SHA256"):
+                load_stages(stages, identity, expected)
 
     def test_file_collision(self):
         with tempfile.TemporaryDirectory() as directory:
