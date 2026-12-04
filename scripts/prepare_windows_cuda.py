@@ -22,7 +22,7 @@ for name in full + headers:
             if item.is_dir() or len(parts) < 2:
                 continue
             rel = parts[1:]
-            allowed = ("include",) if name in headers else ("bin", "include", "lib", "nvvm")
+            allowed = ("include", "lib") if name == "libcublas" else (("include",) if name in headers else ("bin", "include", "lib", "nvvm"))
             if rel[0] not in allowed:
                 continue
             if any(p in ("..", ".") or ":" in p or chr(92) in p for p in rel):
@@ -34,6 +34,6 @@ for name in full + headers:
             with z.open(item) as src, target.open("wb") as dst:
                 shutil.copyfileobj(src, dst)
     archive.unlink()
-for rel in ("bin/nvcc.exe", "include/cuda_runtime.h", "lib/x64/cudart.lib"):
+for rel in ("bin/nvcc.exe", "include/cuda_runtime.h", "lib/x64/cudart.lib", "lib/x64/cublas.lib", "lib/x64/cublasLt.lib"):
     if not (root / rel).is_file():
         raise RuntimeError("Missing CUDA file: " + rel)

@@ -34,10 +34,19 @@ def get_source(component, scratch):
         checkout = scratch / "sources" / component["name"]
         checkout.parent.mkdir(parents=True, exist_ok=True)
         run(["git", "init", str(checkout)])
+        if sys.platform == "win32":
+            run(["git", "-C", str(checkout), "config", "core.longpaths", "true"])
         run(["git", "-C", str(checkout), "remote", "add", "origin", "https://github.com/" + source["repo"] + ".git"])
         run(["git", "-C", str(checkout), "fetch", "--depth", "1", "origin", source["ref"]])
         run(["git", "-C", str(checkout), "checkout", "--detach", source["ref"]])
-        run(["git", "-C", str(checkout), "submodule", "update", "--init", "--recursive"])
+        if component["name"] == "xformers":
+            # 仅 NVIDIA CUDA：ROCm CK 源码不参与构建，避免 Windows 长路径和无关依赖。
+            run(["git", "-c", "core.longpaths=true", "-C", str(checkout), "submodule", "update", "--init",
+                 "third_party/cutlass", "third_party/flash-attention"])
+            run(["git", "-c", "core.longpaths=true", "-C", str(checkout / "third_party/flash-attention"),
+                 "submodule", "update", "--init", "csrc/cutlass"])
+        else:
+            run(["git", "-c", "core.longpaths=true", "-C", str(checkout), "submodule", "update", "--init", "--recursive"])
         path = checkout / source["path"]
     else:
         path = ROOT / source["path"]
@@ -55,6 +64,13 @@ def build_component(component, scratch, dependency_path):
     env = os.environ.copy()
     env.update(component.get("env", {}))
     env["PYTHONPATH"] = os.pathsep.join(filter(None, [str(dependency_path), env.get("PYTHONPATH")]))
+    if name == "flash_attn" and sys.platform == "win32":
+        # 从只初始化 CUTLASS 的源码构建，不借用原 submodule 工作树或触发 CK 检出。
+        copied = scratch / "fa"
+        shutil.copytree(src, copied, ignore=shutil.ignore_patterns(".git", "build", "*.egg-info", "__pycache__", "composable_kernel"))
+        src = copied
+        if not (src / "csrc/cutlass/include/cutlass/cutlass.h").is_file():
+            raise RuntimeError("FlashAttention CUDA CUTLASS headers missing")
     if name == "pytorch3d" and sys.platform == "win32":
         # 不直接修改 git submodule；复制到短路径的临时工作区后再适配 MSVC。
         copied = scratch / "p3d"

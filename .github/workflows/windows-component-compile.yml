@@ -65,7 +65,13 @@ jobs:
             Set-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem" -Name LongPathsEnabled -Type DWord -Value 1
           }
           if ($env:SELECTED_SUBMODULE) {
-            git submodule update --init --recursive $env:SELECTED_SUBMODULE
+            if ($env:SELECTED_SUBMODULE -eq "library/flash-attention") {
+              git -c core.longpaths=true submodule update --init library/flash-attention
+              if ($LASTEXITCODE -ne 0) { throw "FlashAttention checkout failed" }
+              git -c core.longpaths=true -C library/flash-attention submodule update --init csrc/cutlass
+            } else {
+              git -c core.longpaths=true submodule update --init --recursive $env:SELECTED_SUBMODULE
+            }
             if ($LASTEXITCODE -ne 0) { throw "Submodule checkout failed" }
           }
       - name: Prepare CUDA Toolkit 12.8.1 from NVIDIA redistributable archives

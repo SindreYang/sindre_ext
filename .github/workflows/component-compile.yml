@@ -58,7 +58,7 @@ jobs:
         run: |
           case "$COMPONENT" in
             pytorch3d) git submodule update --init --recursive library/pytorch3d ;;
-            flash_attn) git submodule update --init --recursive library/flash-attention ;;
+            flash_attn) git submodule update --init library/flash-attention && git -C library/flash-attention submodule update --init csrc/cutlass ;;
           esac
       - name: Prepare native build tools
         run: |

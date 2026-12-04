@@ -26,7 +26,10 @@ jobs:
           persist-credentials: false
       - name: Initialize retained native submodules
         timeout-minutes: 20
-        run: git submodule update --init --recursive library/pytorch3d library/flash-attention library/diso
+        run: |
+          git submodule update --init --recursive library/pytorch3d library/diso
+          git submodule update --init library/flash-attention
+          git -C library/flash-attention submodule update --init csrc/cutlass
       - name: Detect existing CUDA environment and build
         shell: bash
         run: bash scripts/runner_build.sh

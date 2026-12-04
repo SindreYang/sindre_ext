@@ -251,7 +251,8 @@
       "env": {
         "FORCE_CUDA": "1"
       },
-      "note": "固定 README 指定 0.0.31 / Torch 2.7.1 对应版本"
+      "note": "固定 README 指定 0.0.31 / Torch 2.7.1 对应版本",
+      "build_cache_key": "cuda-only-submodules-v2"
     },
     {
       "name": "bitsandbytes",
@@ -274,7 +275,7 @@
         "FLASH_ATTENTION_FORCE_BUILD": "TRUE",
         "FLASH_ATTN_CUDA_ARCHS": "80;120"
       },
-      "build_cache_key": "flash-2.8.3.post2-sm80-sm120-v2",
+      "build_cache_key": "flash-2.8.3.post2-cuda-only-v3",
       "note": "v2.8.3.post2 (maintenance/security/gradient overflow fixes); SM80 covers SM86/89 within major architecture; SM120 requires native Blackwell cubin."
     }
   ],
