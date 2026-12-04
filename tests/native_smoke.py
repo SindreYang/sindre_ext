@@ -62,6 +62,67 @@ def check_geometry():
     print("OP PASS nvdiffrast rasterize and interpolate backward", flush=True)
 
 
+
+def check_graph_and_acceleration():
+    """验证图计算原生算子、注意力与量化的数值结果。"""
+    from sindre_ext import torch_sparse, torch_cluster, torch_spline_conv, xformers, bitsandbytes
+    from xformers import ops as xops
+    from bitsandbytes import functional as bnbf
+
+    row = torch.tensor([0, 0, 1], device="cuda")
+    col = torch.tensor([0, 1, 1], device="cuda")
+    values = torch.tensor([2., 3., 4.], device="cuda", requires_grad=True)
+    rhs = torch.tensor([[1., 2.], [3., 4.]], device="cuda", requires_grad=True)
+    sparse = torch_sparse.SparseTensor(row=row, col=col, value=values, sparse_sizes=(2, 2))
+    out = sparse.matmul(rhs)
+    torch.testing.assert_close(out, torch.tensor([[11., 16.], [12., 16.]], device="cuda"))
+    out.sum().backward()
+    torch.testing.assert_close(values.grad, torch.tensor([3., 7., 7.], device="cuda"))
+    torch.testing.assert_close(rhs.grad, torch.tensor([[2., 2.], [7., 7.]], device="cuda"))
+    print("OP PASS torch_sparse native matmul backward", flush=True)
+
+    points = torch.tensor([[0.], [2.], [5.]], device="cuda")
+    queries = torch.tensor([[0.1], [4.9]], device="cuda")
+    neighbors = torch_cluster.knn(points, queries, k=1)
+    torch.testing.assert_close(neighbors[:, neighbors[0].argsort()],
+                               torch.tensor([[0, 1], [0, 2]], device="cuda"))
+    print("OP PASS torch_cluster native KNN", flush=True)
+
+    pseudo = torch.tensor([[0.25], [0.75]], device="cuda")
+    ks = torch.tensor([2], device="cuda", dtype=torch.long)
+    opened = torch.tensor([1], device="cuda", dtype=torch.uint8)
+    basis, weight_index = torch_spline_conv.spline_basis(pseudo, ks, opened, 1)
+    torch.testing.assert_close(basis.sum(dim=1), torch.ones(2, device="cuda"))
+    features = torch.tensor([[2.], [4.]], device="cuda", requires_grad=True)
+    weights = torch.full((2, 1, 1), 3., device="cuda", requires_grad=True)
+    result = torch_spline_conv.spline_weighting(features, weights, basis, weight_index)
+    torch.testing.assert_close(result, features.detach() * 3)
+    result.sum().backward()
+    torch.testing.assert_close(features.grad, torch.full_like(features, 3.))
+    assert weights.grad is not None and torch.isfinite(weights.grad).all()
+    print("OP PASS torch_spline_conv basis and weighting backward", flush=True)
+
+    # 常量输入使注意力结果可精确验证；同时检查真实 CUDA 反向传播。
+    q = torch.zeros((1, 16, 2, 32), device="cuda", dtype=torch.float16, requires_grad=True)
+    k = torch.zeros_like(q, requires_grad=True)
+    v = torch.ones_like(q, requires_grad=True)
+    result = xops.memory_efficient_attention(q, k, v)
+    torch.testing.assert_close(result, torch.ones_like(result))
+    result.float().sum().backward()
+    torch.testing.assert_close(v.grad, torch.ones_like(v), atol=2e-3, rtol=2e-3)
+    assert q.grad is not None and k.grad is not None
+    assert torch.isfinite(q.grad).all() and torch.isfinite(k.grad).all()
+    print("OP PASS xformers memory-efficient attention backward", flush=True)
+
+    # NF4 精确表示 -1、0、1；避免将量化本身的近似误差当作构建故障。
+    original = torch.tensor([-1., 0., 1., 0.], device="cuda").repeat(32)
+    packed, state = bnbf.quantize_4bit(original, blocksize=64, quant_type="nf4")
+    restored = bnbf.dequantize_4bit(packed, quant_state=state)
+    torch.testing.assert_close(restored, original)
+    torch.cuda.synchronize()
+    print("OP PASS bitsandbytes NF4 quantization roundtrip", flush=True)
+
+
 def main():
     """验证内部模块归属及至少一个可微网格生成操作。"""
     if not torch.cuda.is_available():
@@ -142,6 +203,7 @@ def main():
     torch.cuda.synchronize()
     assert features.grad is not None and torch.isfinite(features.grad).all()
     check_geometry()
+    check_graph_and_acceleration()
     print("CUDA native smoke passed", flush=True)
 
 
