@@ -64,6 +64,16 @@ def build_component(component, scratch, dependency_path):
     env = os.environ.copy()
     env.update(component.get("env", {}))
     env["PYTHONPATH"] = os.pathsep.join(filter(None, [str(dependency_path), env.get("PYTHONPATH")]))
+    if name == "xformers":
+        # 固定版本 xformers 与新版独立 FlashAttention 的二进制接口不同。
+        # 优先使用上游已检查 schema 的 PyTorch 内置后端；不放宽外部版本门槛。
+        flash = src / "xformers/ops/fmha/flash.py"
+        source = flash.read_text(encoding="utf-8")
+        old = "elif importlib.util.find_spec(\"flash_attn\"):\n    import flash_attn\n    import flash_attn.flash_attn_interface\n\n    if hasattr(flash_attn.flash_attn_interface, \"flash_attn_cuda\"):\n        _C_flashattention = flash_attn.flash_attn_interface.flash_attn_cuda\n    else:\n        _C_flashattention = flash_attn.flash_attn_interface.flash_attn_gpu\n\n    FLASH_VERSION = flash_attn.__version__\n    FLASH_VER_MIN = (2, 7, 1)\n    FLASH_VER_LAST = (2, 8, 0)  # last supported, inclusive\n    flash_ver_parsed = tuple(int(s) for s in FLASH_VERSION.split(\".\")[:3])\n    if (\n        flash_ver_parsed < FLASH_VER_MIN or flash_ver_parsed > FLASH_VER_LAST\n    ) and os.environ.get(\"XFORMERS_IGNORE_FLASH_VERSION_CHECK\", \"0\") != \"1\":\n        raise ImportError(\n            f\"Requires Flash-Attention version >={'.'.join([str(i) for i in FLASH_VER_MIN])},\"\n            f\"<={'.'.join([str(i) for i in FLASH_VER_LAST])} \"\n            f\"but got {FLASH_VERSION}.\"\n        )\n    VARLEN_LSE_PACKED = True\n\nelif _TRY_PT_FLASH_ATTN:\n    pt_flash_is_old = is_pt_flash_old(force=True) is True\n    FLASH_VERSION = torch.nn.attention._get_flash_version()  # type: ignore\n    VARLEN_LSE_PACKED = not pt_flash_is_old\n    _USE_PT_FLASH_ATTN = True"
+        new = "elif _TRY_PT_FLASH_ATTN and is_pt_flash_old(force=False) is not None:\n    # Prefer the schema-checked PyTorch backend over an external, newer ABI.\n    pt_flash_is_old = is_pt_flash_old(force=True) is True\n    FLASH_VERSION = torch.nn.attention._get_flash_version()\n    VARLEN_LSE_PACKED = not pt_flash_is_old\n    _USE_PT_FLASH_ATTN = True\n\nelif importlib.util.find_spec(\"flash_attn\"):\n    import flash_attn\n    from packaging.version import Version\n\n    # Never call an unvalidated external binary API. Other xFormers backends\n    # remain usable when the external FlashAttention version is incompatible.\n    external_version = Version(flash_attn.__version__)\n    if Version(\"2.7.1\") <= external_version <= Version(\"2.8.0\"):\n        import flash_attn.flash_attn_interface\n        if hasattr(flash_attn.flash_attn_interface, \"flash_attn_cuda\"):\n            _C_flashattention = flash_attn.flash_attn_interface.flash_attn_cuda\n        else:\n            _C_flashattention = flash_attn.flash_attn_interface.flash_attn_gpu\n        FLASH_VERSION = flash_attn.__version__\n        VARLEN_LSE_PACKED = True"
+        if source.count(old) != 1:
+            raise RuntimeError("xformers FlashAttention backend selection changed")
+        flash.write_text(source.replace(old, new, 1), encoding="utf-8")
     if name == "flash_attn" and sys.platform == "win32":
         # 从只初始化 CUTLASS 的源码构建，不借用原 submodule 工作树或触发 CK 检出。
         copied = scratch / "fa"

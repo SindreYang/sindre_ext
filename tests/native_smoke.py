@@ -66,8 +66,6 @@ def check_geometry():
 def check_graph_and_acceleration():
     """验证图计算原生算子、注意力与量化的数值结果。"""
     from sindre_ext import torch_sparse, torch_cluster, torch_spline_conv, xformers, bitsandbytes
-    from xformers import ops as xops
-    from bitsandbytes import functional as bnbf
 
     row = torch.tensor([0, 0, 1], device="cuda")
     col = torch.tensor([0, 1, 1], device="cuda")
@@ -102,6 +100,11 @@ def check_graph_and_acceleration():
     assert weights.grad is not None and torch.isfinite(weights.grad).all()
     print("OP PASS torch_spline_conv basis and weighting backward", flush=True)
 
+    from xformers import ops as xops
+    from xformers.ops.fmha import flash as xf_flash
+    import flash_attn
+    assert xf_flash._USE_PT_FLASH_ATTN or xf_flash.FLASH_VERSION != flash_attn.__version__
+    print("xformers flash backend:", xf_flash.FwOp.NAME, flush=True)
     # 常量输入使注意力结果可精确验证；同时检查真实 CUDA 反向传播。
     q = torch.zeros((1, 16, 2, 32), device="cuda", dtype=torch.float16, requires_grad=True)
     k = torch.zeros_like(q, requires_grad=True)
@@ -114,6 +117,7 @@ def check_graph_and_acceleration():
     assert torch.isfinite(q.grad).all() and torch.isfinite(k.grad).all()
     print("OP PASS xformers memory-efficient attention backward", flush=True)
 
+    from bitsandbytes import functional as bnbf
     # NF4 精确表示 -1、0、1；避免将量化本身的近似误差当作构建故障。
     original = torch.tensor([-1., 0., 1., 0.], device="cuda").repeat(32)
     packed, state = bnbf.quantize_4bit(original, blocksize=64, quant_type="nf4")
