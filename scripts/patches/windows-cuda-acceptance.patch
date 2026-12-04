@@ -15,7 +15,7 @@
      if name == "flash_attn" and sys.platform == "win32":
          # 从只初始化 CUTLASS 的源码构建，不借用原 submodule 工作树或触发 CK 检出。
          copied = scratch / "fa"
-@@ -141,6 +149,18 @@
+@@ -141,6 +149,37 @@
                  raise RuntimeError(f"o_voxel literal source changed: {old}")
              source = source.replace(old, new, 1)
          grid.write_text(source, encoding="utf-8")
@@ -31,10 +31,29 @@
 +                    raise RuntimeError(f"o_voxel neighbor allocation changed: {result}")
 +                source = source.replace(old, new, 1)
 +            neighbor.write_text(source, encoding="utf-8")
++            parent = src / "src/io/filter_parent.cpp"
++            source = parent.read_text(encoding="utf-8")
++            for result, features in (("delta", "attr"), ("attr", "delta")):
++                old = f"torch::Tensor {result} = torch::zeros({{N_leaf, C}}, torch::kUInt8);"
++                new = (f"torch::Tensor {result} = torch::zeros("
++                       f"{{{features}.size(0), {features}.size(1)}}, torch::kUInt8);")
++                if source.count(old) != 1:
++                    raise RuntimeError(f"o_voxel parent allocation changed: {result}")
++                source = source.replace(old, new, 1)
++            parent.write_text(source, encoding="utf-8")
++            svo = src / "src/io/svo.cpp"
++            source = svo.read_text(encoding="utf-8")
++            for buffer in ("svo", "codes"):
++                old = f"{{{buffer}.size()}}"
++                new = f"{{static_cast<int64_t>({buffer}.size())}}"
++                if source.count(old) != 1:
++                    raise RuntimeError(f"o_voxel octree allocation changed: {buffer}")
++                source = source.replace(old, new, 1)
++            svo.write_text(source, encoding="utf-8")
      if name == "flex_gemm" and sys.platform == "win32":
          # 泛型 lambda 中 auto 的初始化依赖模板参数，MSVC/NVCC 无法稳定解析 data_ptr<T>。
          # 显式 Tensor 类型消除依赖名歧义，不修改算法、数据类型或 CUDA kernel。
-@@ -281,6 +301,7 @@
+@@ -281,6 +320,7 @@
                  for header in ("tensorview/core/all.h", "tensorview/pybind_utils.h"):
                      if "cumm/include/" + header not in archive.namelist():
                          raise RuntimeError(f"cumm wheel 缺少运行时头文件: {header}")
@@ -42,7 +61,7 @@
      # 诊断构建也验证真实模块根与平台标签，避免空壳 wheel 被记为成功。
      with tempfile.TemporaryDirectory(dir=scratch) as audit:
          metadata = unpack_wheel(wheels[0], Path(audit), component)
-@@ -288,6 +309,21 @@
+@@ -288,6 +328,21 @@
          if not any(p == module or p.startswith(module + ".") for p in metadata["roots"]):
              raise RuntimeError(f"wheel 缺少预期模块: {module}")
      return wheels[0]
@@ -64,7 +83,7 @@
  
  
  def unpack_wheel(wheel, target, component=None):
-@@ -353,6 +389,7 @@
+@@ -353,6 +408,7 @@
      unpack_wheel(core, target)
      records = {}
      for component, wheel in built:
@@ -72,16 +91,16 @@
          records[component["name"]] = unpack_wheel(wheel, target, component)
          module = component["module"].split(".")[0]
          if not any(p == module or p.startswith(module + ".") for p in records[component["name"]]["roots"]):
-@@ -576,6 +613,8 @@
+@@ -576,6 +632,8 @@
      def component_identity(component):
          source = component["source"]
          identity = {"component": component, "build_cache_key": component.get("build_cache_key", "v1")}
 +        if sys.platform == "win32" and component["name"] in ("xformers", "o_voxel"):
-+            identity["windows_source_fix"] = "native-extension-v1"
++            identity["windows_source_fix"] = "native-extension-v2" if component["name"] == "o_voxel" else "native-extension-v1"
          if source.get("path") and not source.get("repo") and not source.get("recover_python"):
              local_source = ROOT / source["path"]
              identity["local_source_sha256"] = tree_digest([local_source])
-@@ -659,6 +698,7 @@
+@@ -659,6 +717,7 @@
                  if any(report.get(dep, {}).get("status") != "built" for dep in component.get("requires", [])):
                      raise RuntimeError("构建依赖尚未成功")
                  wheel = cached(name, lambda: build_component(component, scratch, dependency_path), component_identity(component))
