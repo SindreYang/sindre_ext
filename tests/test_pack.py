@@ -6,8 +6,12 @@ from email.parser import Parser
 import io
 import json
 from pathlib import Path
+import subprocess
+import sys
 import tempfile
+from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 import zipfile
 
 from scripts.build import pack_all, unpack_wheel, retain_stage, load_stages
@@ -54,6 +58,46 @@ class PackTest(unittest.TestCase):
                                  ["sindre_ext-2.0.0.dist-info/METADATA"])
                 record = list(csv.reader(io.StringIO(z.read("sindre_ext-2.0.0.dist-info/RECORD").decode())))
                 self.assertEqual({r[0] for r in record}, set(z.namelist()))
+
+    def test_windows_nvdiffrast_uses_bundled_wheel_version(self):
+        pinned_lookup = (
+            "from importlib.metadata import version\n\n"
+            "__version__ = version(__package__ or 'nvdiffrast')\n"
+        )
+        for platform, init in (("win32", pinned_lookup), ("linux", pinned_lookup),
+                               ("win32", pinned_lookup.replace("'nvdiffrast'", "'other'"))):
+            with self.subTest(platform=platform, changed_source=init != pinned_lookup):
+                with tempfile.TemporaryDirectory() as directory:
+                    root = Path(directory)
+                    core = self.make_wheel(root, "sindre_ext", "2.0.0", {"sindre_ext/__init__.py": ""})
+                    ext = self.make_wheel(root, "nvdiffrast", "0.4.0+test",
+                                          {"nvdiffrast/__init__.py": init})
+                    output = root / "output"
+                    output.mkdir()
+                    with patch("scripts.build.sys", SimpleNamespace(platform=platform, executable=sys.executable)):
+                        args = (core, [({"name": "nvdiffrast", "module": "nvdiffrast"}, ext)],
+                                root / "package", output, root)
+                        if init != pinned_lookup:
+                            with self.assertRaisesRegex(RuntimeError, "version source changed"):
+                                pack_all(*args)
+                            self.assertEqual(list(output.glob("*.whl")), [])
+                            continue
+                        pack_all(*args)
+                    wheel = next(output.glob("*.whl"))
+                    with zipfile.ZipFile(wheel) as z:
+                        original = z.read("sindre_ext/_upstream_metadata/nvdiffrast/METADATA").decode()
+                        self.assertEqual(Parser().parsestr(original)["Version"], "0.4.0+test")
+                        self.assertEqual([p for p in z.namelist() if p.endswith(".dist-info/METADATA")],
+                                         ["sindre_ext-2.0.0.dist-info/METADATA"])
+                        if platform == "linux":
+                            self.assertEqual(z.read("nvdiffrast/__init__.py").decode(), pinned_lookup)
+                            continue
+                    subprocess.run(
+                        [sys.executable, "-I", "-c",
+                         "import sys; sys.path.insert(0, sys.argv[1]); import nvdiffrast; "
+                         "assert nvdiffrast.__version__ == '0.4.0+test'", str(wheel)],
+                        check=True,
+                    )
 
     def test_incompatible_dependency(self):
         with tempfile.TemporaryDirectory() as directory:

@@ -13,6 +13,7 @@ import zipfile
 from packaging.tags import sys_tags
 from packaging.utils import canonicalize_name, parse_wheel_filename
 from packaging.requirements import Requirement
+from packaging.version import Version
 
 ROOT = Path(__file__).resolve().parents[1]
 PLAN = json.loads((ROOT / "library/components.json").read_text(encoding="utf-8"))
@@ -348,6 +349,26 @@ def unpack_wheel(wheel, target, component=None):
                 "files": sorted(files)}
 
 
+def adapt_bundled_windows_versions(target, records):
+    """使用实际上游 wheel 版本，避免依赖不存在的独立 dist-info。"""
+    if sys.platform != "win32" or "nvdiffrast" not in records:
+        return
+    record = records["nvdiffrast"]
+    if canonicalize_name(record["distribution"]) != "nvdiffrast":
+        raise RuntimeError("nvdiffrast wheel distribution mismatch")
+    version = record["version"]
+    Version(version)
+    init = target / "nvdiffrast" / "__init__.py"
+    source = init.read_text(encoding="utf-8")
+    expected = (
+        "from importlib.metadata import version\n\n"
+        "__version__ = version(__package__ or 'nvdiffrast')\n"
+    )
+    if source.count(expected) != 1:
+        raise RuntimeError("nvdiffrast version source changed; recheck bundled version lookup")
+    init.write_text(source.replace(expected, f"__version__ = {version!r}\n", 1), encoding="utf-8")
+
+
 def pack_all(core, built, target, output, scratch):
     """将源码构建的中间产物重新打包为单个 distribution 并重建 RECORD。"""
     unpack_wheel(core, target)
@@ -357,6 +378,7 @@ def pack_all(core, built, target, output, scratch):
         module = component["module"].split(".")[0]
         if not any(p == module or p.startswith(module + ".") for p in records[component["name"]]["roots"]):
             raise RuntimeError(f"缺少预期导入模块: {component['name']} -> {module}")
+    adapt_bundled_windows_versions(target, records)
     # simple_knn 上游只有 namespace 包；将统一 wheel 中的包变为普通包，
     # 防止 Python 将用户环境中同名 namespace 路径合并进来。
     if "simple_knn" in records:
