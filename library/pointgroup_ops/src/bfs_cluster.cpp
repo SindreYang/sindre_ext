@@ -13,7 +13,7 @@ All Rights Reserved 2020.
 #include <vector>
 #include <queue>
 
-int ballquery_batch_p_cuda(int n, int meanActive, float radius, const float *xyz, const int *batch_idxs, const int *batch_offsets, int *idx, int *start_len, cudaStream_t stream);
+int ballquery_batch_p_cuda(int n, int meanActive, float radius, const float *xyz, const int *batch_idxs, const int *batch_offsets, int *idx, int *start_len, int *p_cumsum, cudaStream_t stream);
 
 
 using Int = int32_t;
@@ -43,8 +43,11 @@ int ballquery_batch_p(at::Tensor xyz_tensor, at::Tensor batch_idxs_tensor, at::T
     int *idx = idx_tensor.data_ptr<int>();
     int *start_len = start_len_tensor.data_ptr<int>();
 
+    if (n == 0) return 0;
+    // 由 PyTorch 缓存分配器托管临时计数器，避免每次查询泄漏设备内存。
+    auto counter = at::empty({1}, xyz_tensor.options().dtype(at::kInt));
     cudaStream_t stream = at::cuda::getCurrentCUDAStream();
-    int cumsum = ballquery_batch_p_cuda(n, meanActive, radius, xyz, batch_idxs, batch_offsets, idx, start_len, stream);
+    int cumsum = ballquery_batch_p_cuda(n, meanActive, radius, xyz, batch_idxs, batch_offsets, idx, start_len, counter.data_ptr<int>(), stream);
     return cumsum;
 }
 

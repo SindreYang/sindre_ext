@@ -5,3 +5,11 @@ library/*/*-info
 library/*/build
 library/*/__pycache__
 library/*/.eggs
+/wheels/
+/models/
+/archives/
+__pycache__/
+*.egg-info/
+/build/
+/dist/
+*.part

@@ -1,0 +1,508 @@
+{
+  "schema": 1,
+  "repository": "SindreYang/sindre_ext",
+  "extensions": {
+    "pointops": "sindre_ext.pointops",
+    "pointops2": "sindre_ext.pointops2",
+    "pointgroup_ops": "sindre_ext.pointgroup_ops",
+    "diso": "sindre_ext.diso",
+    "pytorch3d": "pytorch3d",
+    "flash_attn": "flash_attn",
+    "nvdiffrast": "nvdiffrast",
+    "diff_gaussian_rasterization": "diff_gaussian_rasterization",
+    "custom_rasterizer": "custom_rasterizer",
+    "pointnet2_ops": "pointnet2_ops",
+    "cumm": "cumm",
+    "spconv": "spconv",
+    "simple_knn": "simple_knn",
+    "vox2seq": "vox2seq",
+    "o_voxel": "o_voxel",
+    "pyg_lib": "pyg_lib",
+    "torch_scatter": "torch_scatter",
+    "torch_sparse": "torch_sparse",
+    "torch_cluster": "torch_cluster",
+    "torch_spline_conv": "torch_spline_conv",
+    "xformers": "xformers",
+    "cumesh": "cumesh",
+    "flex_gemm": "flex_gemm",
+    "nvdiffrec": "nvdiffrec_render",
+    "bitsandbytes": "bitsandbytes"
+  },
+  "assets": [
+    {
+      "tag": "1.0.2",
+      "name": "transnetv2.pth",
+      "size": 30506391,
+      "sha256": "a313d0b3bebfa9a71914b375bfdf918a30b5c3b1e6be51972d35dd8078b442de",
+      "url": "https://github.com/SindreYang/sindre_ext/releases/download/1.0.2/transnetv2.pth",
+      "kind": "model",
+      "environment": null
+    },
+    {
+      "tag": "1.0.0",
+      "name": "custom_rasterizer-0.1-cp312-cp312-linux_x86_64.whl",
+      "size": 241254,
+      "sha256": "d0304e347e05185db3a515cc0586e72ef31bec6c6213bd83866fa33fbd6a1f77",
+      "url": "https://github.com/SindreYang/sindre_ext/releases/download/1.0.0/custom_rasterizer-0.1-cp312-cp312-linux_x86_64.whl",
+      "kind": "wheel",
+      "environment": null
+    },
+    {
+      "tag": "1.0.0",
+      "name": "diff_gaussian_rasterization-0.0.0-cp312-cp312-linux_x86_64.whl",
+      "size": 697888,
+      "sha256": "88fdc97428f0d8035e68b9dfb631341910d524447a23f226d4c1e9eaa1ec4cc6",
+      "url": "https://github.com/SindreYang/sindre_ext/releases/download/1.0.0/diff_gaussian_rasterization-0.0.0-cp312-cp312-linux_x86_64.whl",
+      "kind": "wheel",
+      "environment": null
+    },
+    {
+      "tag": "1.0.0",
+      "name": "clip-1.0-py3-none-any.whl",
+      "size": 1369570,
+      "sha256": "e2c1082cbabc7341954be3a047b028325c14eae22e4bee1ce1b9675b73b24a1b",
+      "url": "https://github.com/SindreYang/sindre_ext/releases/download/1.0.0/clip-1.0-py3-none-any.whl",
+      "kind": "wheel",
+      "environment": null
+    },
+    {
+      "tag": "1.0.0",
+      "name": "custom_rasterizer-0.1-cp312-cp312-win_amd64.whl",
+      "size": 133834,
+      "sha256": "33afa4bd056e2e53ae5127171023dae00c6c8de64da5edf9720c33e29151c55a",
+      "url": "https://github.com/SindreYang/sindre_ext/releases/download/1.0.0/custom_rasterizer-0.1-cp312-cp312-win_amd64.whl",
+      "kind": "wheel",
+      "environment": null
+    },
+    {
+      "tag": "1.0.0",
+      "name": "diff_gaussian_rasterization-0.0.0-cp312-cp312-win_amd64.whl",
+      "size": 513494,
+      "sha256": "95e5da42106bcf55d6fd1dcca4ccefa85f0c68a7fc13a54b0ee0a932cf4215dd",
+      "url": "https://github.com/SindreYang/sindre_ext/releases/download/1.0.0/diff_gaussian_rasterization-0.0.0-cp312-cp312-win_amd64.whl",
+      "kind": "wheel",
+      "environment": null
+    },
+    {
+      "tag": "1.0.0",
+      "name": "diso-0.1.4-cp312-cp312-win_amd64.whl",
+      "size": 426068,
+      "sha256": "e06cc826ca16725600d1cccd4c1ae0e9a563f03a4fad82ef48452f7b36dc7c9b",
+      "url": "https://github.com/SindreYang/sindre_ext/releases/download/1.0.0/diso-0.1.4-cp312-cp312-win_amd64.whl",
+      "kind": "wheel",
+      "environment": null
+    },
+    {
+      "tag": "1.0.0",
+      "name": "kiui-0.2.16-cp312-cp312-win_amd64.whl",
+      "size": 3093635,
+      "sha256": "c3129200e0dd6c316b71c0cb13553644c8504fa7349cb777a8a4705fcd7a44e3",
+      "url": "https://github.com/SindreYang/sindre_ext/releases/download/1.0.0/kiui-0.2.16-cp312-cp312-win_amd64.whl",
+      "kind": "wheel",
+      "environment": null
+    },
+    {
+      "tag": "1.0.0",
+      "name": "libmesh-0.0.0-cp312-cp312-win_amd64.whl",
+      "size": 70621,
+      "sha256": "453c461bdfa2041468d284ea3ccb9378365a925020f057963b3171d89ddc64ad",
+      "url": "https://github.com/SindreYang/sindre_ext/releases/download/1.0.0/libmesh-0.0.0-cp312-cp312-win_amd64.whl",
+      "kind": "wheel",
+      "environment": null
+    },
+    {
+      "tag": "1.0.0",
+      "name": "libvoxelize-0.0.0-cp312-cp312-win_amd64.whl",
+      "size": 65180,
+      "sha256": "a34294a4d893ee137c7d3e6562dde879e826b4eb65f083cc72e43af8e83f1768",
+      "url": "https://github.com/SindreYang/sindre_ext/releases/download/1.0.0/libvoxelize-0.0.0-cp312-cp312-win_amd64.whl",
+      "kind": "wheel",
+      "environment": null
+    },
+    {
+      "tag": "1.0.0",
+      "name": "monai-1.5.0+0.gd388d1c6.dirty-py3-none-any.whl",
+      "size": 2677594,
+      "sha256": "465176ac40f1bce4487521448cc996ccfcf440ce5bcf4258ec94eda0da251bf6",
+      "url": "https://github.com/SindreYang/sindre_ext/releases/download/1.0.0/monai-1.5.0%2B0.gd388d1c6.dirty-py3-none-any.whl",
+      "kind": "wheel",
+      "environment": null
+    },
+    {
+      "tag": "1.0.0",
+      "name": "nvdiffrast-0.3.3-cp312-cp312-win_amd64.whl",
+      "size": 143644,
+      "sha256": "16faee18fec9f596ac531478c1820759e1e7134d5d302ff2be599538fa253dc2",
+      "url": "https://github.com/SindreYang/sindre_ext/releases/download/1.0.0/nvdiffrast-0.3.3-cp312-cp312-win_amd64.whl",
+      "kind": "wheel",
+      "environment": null
+    },
+    {
+      "tag": "1.0.0",
+      "name": "pointgroup_ops-0.0.0-cp312-cp312-win_amd64.whl",
+      "size": 94842,
+      "sha256": "00deef0a7c026199ca9eedbc797b3e76ef7c40331c6bdcfa7c724cd963d97c1e",
+      "url": "https://github.com/SindreYang/sindre_ext/releases/download/1.0.0/pointgroup_ops-0.0.0-cp312-cp312-win_amd64.whl",
+      "kind": "wheel",
+      "environment": null
+    },
+    {
+      "tag": "1.0.0",
+      "name": "pointnet2_ops-3.0.0-cp312-cp312-win_amd64.whl",
+      "size": 132522,
+      "sha256": "5fe8bb627091c190364d8d34136e2f8f74052e4a2213739628aacee97857217c",
+      "url": "https://github.com/SindreYang/sindre_ext/releases/download/1.0.0/pointnet2_ops-3.0.0-cp312-cp312-win_amd64.whl",
+      "kind": "wheel",
+      "environment": null
+    },
+    {
+      "tag": "1.0.0",
+      "name": "pointops-1.0-cp312-cp312-win_amd64.whl",
+      "size": 228160,
+      "sha256": "b0ae29a223ca07508838d751a64ea89388451fabf8a905f27962b35ca672c4de",
+      "url": "https://github.com/SindreYang/sindre_ext/releases/download/1.0.0/pointops-1.0-cp312-cp312-win_amd64.whl",
+      "kind": "wheel",
+      "environment": null
+    },
+    {
+      "tag": "1.0.0",
+      "name": "pointops2-1.0-cp312-cp312-win_amd64.whl",
+      "size": 393524,
+      "sha256": "a0c44fa57e26febd17bff928581601895e61470cd862eb9c47ce406e7c52923d",
+      "url": "https://github.com/SindreYang/sindre_ext/releases/download/1.0.0/pointops2-1.0-cp312-cp312-win_amd64.whl",
+      "kind": "wheel",
+      "environment": null
+    },
+    {
+      "tag": "1.0.0",
+      "name": "pytorch3d-0.7.8-cp312-cp312-win_amd64.whl",
+      "size": 876106,
+      "sha256": "99503bb6cd525da880e5aecb31d16b94c7dc806f22d67c2f3adda905d965ac3b",
+      "url": "https://github.com/SindreYang/sindre_ext/releases/download/1.0.0/pytorch3d-0.7.8-cp312-cp312-win_amd64.whl",
+      "kind": "wheel",
+      "environment": null
+    },
+    {
+      "tag": "1.0.0",
+      "name": "spconv-2.3.8-cp312-cp312-win_amd64.whl",
+      "size": 22278883,
+      "sha256": "0abb559389e71f4234b9e077995d14d348f2624fb3bac229f90a5d418510d5ab",
+      "url": "https://github.com/SindreYang/sindre_ext/releases/download/1.0.0/spconv-2.3.8-cp312-cp312-win_amd64.whl",
+      "kind": "wheel",
+      "environment": null
+    },
+    {
+      "tag": "1.0.0",
+      "name": "kiui-0.2.16-py3-none-any.whl",
+      "size": 3092531,
+      "sha256": "3cf0c6b0d73d5b0a6d43cf75f72ed2ddd172b329c23aa5158bed23175744e87b",
+      "url": "https://github.com/SindreYang/sindre_ext/releases/download/1.0.0/kiui-0.2.16-py3-none-any.whl",
+      "kind": "wheel",
+      "environment": null
+    },
+    {
+      "tag": "1.0.0",
+      "name": "mesh_inpaint_processor-1.0.0-cp312-cp312-linux_x86_64.whl",
+      "size": 96812,
+      "sha256": "02363fbf788bb8b99a638065254a3dfb4c231a60a8cedc5376809e0172ee135a",
+      "url": "https://github.com/SindreYang/sindre_ext/releases/download/1.0.0/mesh_inpaint_processor-1.0.0-cp312-cp312-linux_x86_64.whl",
+      "kind": "wheel",
+      "environment": null
+    },
+    {
+      "tag": "1.0.0",
+      "name": "nvdiffrast-0.3.3-py3-none-any.whl",
+      "size": 139997,
+      "sha256": "7da1b9bab8a2bee1d3d1a9fff2b146fb72c7b55cc5e7a89df4d6c49c4d4f88e2",
+      "url": "https://github.com/SindreYang/sindre_ext/releases/download/1.0.0/nvdiffrast-0.3.3-py3-none-any.whl",
+      "kind": "wheel",
+      "environment": null
+    },
+    {
+      "tag": "1.0.0",
+      "name": "pointnet2_ops-3.0.0-cp312-cp312-linux_x86_64.whl",
+      "size": 122856,
+      "sha256": "a0d60d483602f9a33db6e6914302896479a249d5057091a1feb282b2a935c684",
+      "url": "https://github.com/SindreYang/sindre_ext/releases/download/1.0.0/pointnet2_ops-3.0.0-cp312-cp312-linux_x86_64.whl",
+      "kind": "wheel",
+      "environment": null
+    },
+    {
+      "tag": "1.0.0",
+      "name": "pytorch3d-0.7.8-cp312-cp312-linux_x86_64.whl",
+      "size": 6373052,
+      "sha256": "7586704a527d40c08b206f036467d316f9e6e750a5aa031918c66b320f2ce894",
+      "url": "https://github.com/SindreYang/sindre_ext/releases/download/1.0.0/pytorch3d-0.7.8-cp312-cp312-linux_x86_64.whl",
+      "kind": "wheel",
+      "environment": null
+    },
+    {
+      "tag": "1.0.0",
+      "name": "simple_knn-0.0.0-cp312-cp312-linux_x86_64.whl",
+      "size": 598261,
+      "sha256": "ff782fc815b7ec5a2258f42f2a3ccb006c9ab9d31c5a62966bc24d8e2b172f4f",
+      "url": "https://github.com/SindreYang/sindre_ext/releases/download/1.0.0/simple_knn-0.0.0-cp312-cp312-linux_x86_64.whl",
+      "kind": "wheel",
+      "environment": null
+    },
+    {
+      "tag": "1.0.0",
+      "name": "spconv_cu126-2.3.8-cp312-cp312-manylinux_2_28_x86_64.whl",
+      "size": 70470805,
+      "sha256": "88002b375d33561ac956e29e00dade16cad11d0e3413630a8ef35e92ddfda6e1",
+      "url": "https://github.com/SindreYang/sindre_ext/releases/download/1.0.0/spconv_cu126-2.3.8-cp312-cp312-manylinux_2_28_x86_64.whl",
+      "kind": "wheel",
+      "environment": null
+    },
+    {
+      "tag": "1.0.0",
+      "name": "vox2seq-0.0.0-cp312-cp312-linux_x86_64.whl",
+      "size": 209277,
+      "sha256": "6b63199232d4c9c57364d7bf1b5d22f8307f01c17721f4a60a135d90691af3e0",
+      "url": "https://github.com/SindreYang/sindre_ext/releases/download/1.0.0/vox2seq-0.0.0-cp312-cp312-linux_x86_64.whl",
+      "kind": "wheel",
+      "environment": null
+    },
+    {
+      "tag": "1.0.0",
+      "name": "flash_attn-2.7.4.post1-cp312-cp312-win_amd64.whl",
+      "size": 411634503,
+      "sha256": "06b6d7ad15a0094c4705cd60813d2f528d572d23b1a2b97bf72552d694c13633",
+      "url": "https://github.com/SindreYang/sindre_ext/releases/download/1.0.0/flash_attn-2.7.4.post1-cp312-cp312-win_amd64.whl",
+      "kind": "wheel",
+      "environment": null
+    },
+    {
+      "tag": "1.0.0",
+      "name": "flash_attn-2.8.0.post2+cu12torch2.7ubuntu22.04-cp312-cp312-linux_x86_64.whl",
+      "size": 255941970,
+      "sha256": "fc596b041e6d43cd00886a4715234accd75a8e93813c8ed0ad17b47466693610",
+      "url": "https://github.com/SindreYang/sindre_ext/releases/download/1.0.0/flash_attn-2.8.0.post2%2Bcu12torch2.7ubuntu22.04-cp312-cp312-linux_x86_64.whl",
+      "kind": "wheel",
+      "environment": null
+    },
+    {
+      "tag": "1.0.0",
+      "name": "pointgroup_ops-0.0.0-cp312-cp312-linux_x86_64.whl",
+      "size": 2843700,
+      "sha256": "64feb16ecdd44e2ffacb915a4118e1731c7497af48f7699244e46bb09cdededb",
+      "url": "https://github.com/SindreYang/sindre_ext/releases/download/1.0.0/pointgroup_ops-0.0.0-cp312-cp312-linux_x86_64.whl",
+      "kind": "wheel",
+      "environment": null
+    },
+    {
+      "tag": "1.0.0",
+      "name": "libvoxelize-0.0.0-cp312-cp312-linux_x86_64.whl",
+      "size": 448050,
+      "sha256": "39619635e97726711a52bf33f13e30b28fd9dff916d8bb2268e2c2abdba930a6",
+      "url": "https://github.com/SindreYang/sindre_ext/releases/download/1.0.0/libvoxelize-0.0.0-cp312-cp312-linux_x86_64.whl",
+      "kind": "wheel",
+      "environment": null
+    },
+    {
+      "tag": "1.0.0",
+      "name": "libmesh-0.0.0-cp312-cp312-linux_x86_64.whl",
+      "size": 514630,
+      "sha256": "0fb5e616ec3b7496204f469e77c5af3bb86427336bf8e2bbbcdc41c25a3354af",
+      "url": "https://github.com/SindreYang/sindre_ext/releases/download/1.0.0/libmesh-0.0.0-cp312-cp312-linux_x86_64.whl",
+      "kind": "wheel",
+      "environment": null
+    },
+    {
+      "tag": "1.0.0",
+      "name": "diso-0.1.4-cp312-cp312-linux_x86_64.whl",
+      "size": 3689613,
+      "sha256": "2319db0887572981aad2848ee85c45447f583e666109565e19c663bb6a176ba0",
+      "url": "https://github.com/SindreYang/sindre_ext/releases/download/1.0.0/diso-0.1.4-cp312-cp312-linux_x86_64.whl",
+      "kind": "wheel",
+      "environment": null
+    },
+    {
+      "tag": "1.0.0",
+      "name": "pointops-1.0-cp312-cp312-linux_x86_64.whl",
+      "size": 6453950,
+      "sha256": "bea5691f45f050192b7274ee4692095e176db8a18e2b07a654a48122c26f6f28",
+      "url": "https://github.com/SindreYang/sindre_ext/releases/download/1.0.0/pointops-1.0-cp312-cp312-linux_x86_64.whl",
+      "kind": "wheel",
+      "environment": null
+    },
+    {
+      "tag": "1.0.0",
+      "name": "pointops2-1.0-cp312-cp312-linux_x86_64.whl",
+      "size": 7177737,
+      "sha256": "b4a8c2bee6475a80b3cc47555503a86ff351a9ae09d25ea3b2efdc3aa5ca9390",
+      "url": "https://github.com/SindreYang/sindre_ext/releases/download/1.0.0/pointops2-1.0-cp312-cp312-linux_x86_64.whl",
+      "kind": "wheel",
+      "environment": null
+    },
+    {
+      "tag": "1.0.0",
+      "name": "MinkowskiEngine-0.5.4-cp312-cp312-linux_x86_64.whl",
+      "size": 4284290,
+      "sha256": "0482fa0a3912c6886f5f9685f0f68183efa14cab7e396531780da98dbf9eeee9",
+      "url": "https://github.com/SindreYang/sindre_ext/releases/download/1.0.0/MinkowskiEngine-0.5.4-cp312-cp312-linux_x86_64.whl",
+      "kind": "wheel",
+      "environment": null
+    },
+    {
+      "tag": "1.0.0",
+      "name": "flash_attn-2.8.0.post2+cu12ubuntu20.04-cp312-cp312-linux_x86_64.whl",
+      "size": 253398355,
+      "sha256": "496a94260d15f131684c0523d005d5fd7c8ee1f7ae9acdcf7b6b59316211a0db",
+      "url": "https://github.com/SindreYang/sindre_ext/releases/download/1.0.0/flash_attn-2.8.0.post2%2Bcu12ubuntu20.04-cp312-cp312-linux_x86_64.whl",
+      "kind": "wheel",
+      "environment": null
+    },
+    {
+      "tag": "1.0.0",
+      "name": "torch_scatter-2.1.2+ubuntu20.04-cp312-cp312-linux_x86_64.whl",
+      "size": 4181735,
+      "sha256": "8d116f642d9cca6aa6d0cfbf51d8830364175d28b89c27124e6f07702b6cefe5",
+      "url": "https://github.com/SindreYang/sindre_ext/releases/download/1.0.0/torch_scatter-2.1.2%2Bubuntu20.04-cp312-cp312-linux_x86_64.whl",
+      "kind": "wheel",
+      "environment": null
+    },
+    {
+      "tag": "1.0.0",
+      "name": "open3d-0.19.0+cu129-cp312-cp312-manylinux_2_35_x86_64.whl",
+      "size": 590975426,
+      "sha256": "da8c15d1124e63724f1cdcaeca174ac2bdbbbae1ab4021af3263ff6fce12d680",
+      "url": "https://github.com/SindreYang/sindre_ext/releases/download/1.0.0/open3d-0.19.0%2Bcu129-cp312-cp312-manylinux_2_35_x86_64.whl",
+      "kind": "wheel",
+      "environment": null
+    },
+    {
+      "tag": "1.0.0",
+      "name": "cumm_cu128-0.9.1-cp312-cp312-win_amd64.whl",
+      "size": 2210455,
+      "sha256": "e42b858d7ae9a6abb27a884f0c97aee48f42b39631f4dea847ae3f9fc0d221ea",
+      "url": "https://github.com/SindreYang/sindre_ext/releases/download/1.0.0/cumm_cu128-0.9.1-cp312-cp312-win_amd64.whl",
+      "kind": "wheel",
+      "environment": null
+    },
+    {
+      "tag": "1.0.0",
+      "name": "cumm_cu128-0.9.1-cp312-cp312-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl",
+      "size": 48455771,
+      "sha256": "478a80b60f62ccf4418a233f83c071a25f0dd003d7eca0b06c604eb334b81339",
+      "url": "https://github.com/SindreYang/sindre_ext/releases/download/1.0.0/cumm_cu128-0.9.1-cp312-cp312-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl",
+      "kind": "wheel",
+      "environment": null
+    },
+    {
+      "tag": "1.0.0",
+      "name": "spconv_cu128-2.4.1-cp312-cp312-win_amd64.whl",
+      "size": 92221107,
+      "sha256": "7cafdfb97aa233536285d88b2ff727e827e6adeb9a91de5526675cc2991b7623",
+      "url": "https://github.com/SindreYang/sindre_ext/releases/download/1.0.0/spconv_cu128-2.4.1-cp312-cp312-win_amd64.whl",
+      "kind": "wheel",
+      "environment": null
+    },
+    {
+      "tag": "1.0.0",
+      "name": "spconv_cu128-2.4.1-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl",
+      "size": 93740615,
+      "sha256": "4e4c6e4dd8a91bf3bc9bb813475cbcf8509a7166caf481890a32c29ca4ba85c7",
+      "url": "https://github.com/SindreYang/sindre_ext/releases/download/1.0.0/spconv_cu128-2.4.1-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl",
+      "kind": "wheel",
+      "environment": null
+    },
+    {
+      "tag": "1.0.0",
+      "name": "libigl-2.6.1-cp312-abi3-win_amd64.whl",
+      "size": 13512802,
+      "sha256": "9d0516ab8d90b2889e7274b91eb518ec66ec5d7c0bbbbd0be7da0345b682214e",
+      "url": "https://github.com/SindreYang/sindre_ext/releases/download/1.0.0/libigl-2.6.1-cp312-abi3-win_amd64.whl",
+      "kind": "wheel",
+      "environment": null
+    },
+    {
+      "tag": "1.0.0",
+      "name": "o_voxel-0.0.1-cp312-cp312-linux_x86_64.whl",
+      "size": 17145135,
+      "sha256": "e8702e82a73000265bef5fc0aa04ed23ad9929a7eeb34dc0d0cb2807cdd9bcfb",
+      "url": "https://github.com/SindreYang/sindre_ext/releases/download/1.0.0/o_voxel-0.0.1-cp312-cp312-linux_x86_64.whl",
+      "kind": "wheel",
+      "environment": null
+    },
+    {
+      "tag": "1.0.0",
+      "name": "trellis2_runtime-0.0.0-py3-none-any.whl",
+      "size": 145627,
+      "sha256": "c6dc746310f7c8a35e1a670a1b411efb064e762f16b8bd273dde790ea90ec90f",
+      "url": "https://github.com/SindreYang/sindre_ext/releases/download/1.0.0/trellis2_runtime-0.0.0-py3-none-any.whl",
+      "kind": "wheel",
+      "environment": null
+    },
+    {
+      "tag": "0.0.1",
+      "name": "win_cp312_cu118.zip",
+      "size": 12550891,
+      "sha256": null,
+      "url": "https://github.com/SindreYang/sindre_ext/releases/download/0.0.1/win_cp312_cu118.zip",
+      "kind": "archive",
+      "environment": null
+    },
+    {
+      "tag": "0.0.1",
+      "name": "win_cp38_cu118.zip",
+      "size": 13286465,
+      "sha256": null,
+      "url": "https://github.com/SindreYang/sindre_ext/releases/download/0.0.1/win_cp38_cu118.zip",
+      "kind": "archive",
+      "environment": null
+    }
+  ],
+  "external_components": {
+    "monai": {
+      "module": "monai",
+      "destination": "official",
+      "reason": "独立医学影像框架，按需官方安装"
+    },
+    "libigl": {
+      "module": "igl",
+      "destination": "official",
+      "reason": "通用 CPU 几何库，官方 wheel"
+    },
+    "open3d": {
+      "module": "open3d",
+      "destination": "official",
+      "reason": "独立三维框架，Linux 官方 CUDA wheel；Torch 算子 ABI 单独核对"
+    },
+    "clip": {
+      "module": "clip",
+      "destination": "official",
+      "reason": "Python 模型实现"
+    },
+    "kiui": {
+      "module": "kiui",
+      "destination": "official",
+      "reason": "视觉工具包"
+    },
+    "libmesh": {
+      "module": "libmesh",
+      "destination": "sindre_bind",
+      "reason": "CPU/Cython 网格算法，迁移候选"
+    },
+    "libvoxelize": {
+      "module": "libvoxelize",
+      "destination": "sindre_bind",
+      "reason": "CPU/Cython 体素化算法，迁移候选"
+    },
+    "mesh_inpaint_processor": {
+      "module": "mesh_inpaint_processor",
+      "destination": "sindre_bind",
+      "reason": "CPU/pybind11 网格修补，迁移候选"
+    },
+    "trellis2_runtime": {
+      "module": "trellis2",
+      "destination": "standalone",
+      "reason": "纯 Python 模型运行封装，保留历史恢复工具"
+    },
+    "MinkowskiEngine": {
+      "module": "MinkowskiEngine",
+      "destination": "legacy-linux",
+      "reason": "Windows 官方不支持；GCC13/CUDA12.8 Thrust 编译冲突；保留历史源码和修复，按旧模型需求独立维护"
+    }
+  }
+}

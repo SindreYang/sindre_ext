@@ -1,0 +1,307 @@
+{
+  "schema": 1,
+  "components": [
+    {
+      "name": "pointops",
+      "module": "sindre_ext.pointops",
+      "source": {
+        "core": true
+      }
+    },
+    {
+      "name": "pointops2",
+      "module": "sindre_ext.pointops2",
+      "source": {
+        "core": true
+      }
+    },
+    {
+      "name": "pointgroup_ops",
+      "module": "sindre_ext.pointgroup_ops",
+      "source": {
+        "core": true
+      }
+    },
+    {
+      "name": "diso",
+      "module": "sindre_ext.diso",
+      "source": {
+        "core": true
+      }
+    },
+    {
+      "name": "pytorch3d",
+      "module": "pytorch3d",
+      "source": {
+        "path": "library/pytorch3d"
+      },
+      "env": {
+        "FORCE_CUDA": "1"
+      },
+      "build_cache_key": "pytorch3d-0.7.9-msvc-v1",
+      "note": "v0.7.9 includes Pulsar uint/ushort type aliases instead of preprocessor macros, avoiding CUDA CCCL header pollution; Windows/Torch 2.7.1 validation required."
+    },
+    {
+      "name": "nvdiffrast",
+      "module": "nvdiffrast",
+      "source": {
+        "repo": "NVlabs/nvdiffrast",
+        "ref": "253ac4fcea7de5f396371124af597e6cc957bfae",
+        "path": "."
+      }
+    },
+    {
+      "name": "diff_gaussian_rasterization",
+      "module": "diff_gaussian_rasterization",
+      "source": {
+        "repo": "graphdeco-inria/diff-gaussian-rasterization",
+        "ref": "59f5f77e3ddbac3ed9db93ec2cfe99ed6c5d121d",
+        "path": "."
+      },
+      "build_cache_key": "integer-header-fix-v1"
+    },
+    {
+      "name": "custom_rasterizer",
+      "module": "custom_rasterizer",
+      "source": {
+        "repo": "Tencent-Hunyuan/Hunyuan3D-2",
+        "ref": "f8db63096c8282cb27354314d896feba5ba6ff8a",
+        "path": "hy3dgen/texgen/custom_rasterizer"
+      },
+      "runtime_requires": [
+        "numpy",
+        "Pillow",
+        "scipy",
+        "pygltflib",
+        "opencv-python"
+      ]
+    },
+    {
+      "name": "pointnet2_ops",
+      "module": "pointnet2_ops",
+      "source": {
+        "repo": "erikwijmans/Pointnet2_PyTorch",
+        "ref": "b5ceb6d9ca0467ea34beb81023f96ee82228f626",
+        "path": "pointnet2_ops_lib"
+      },
+      "env": {
+        "FORCE_CUDA": "1"
+      }
+    },
+    {
+      "name": "cumm",
+      "module": "cumm",
+      "source": {
+        "repo": "FindDefinition/cumm",
+        "ref": "4dedaf43ff801e417c60c6bd7536a29d83d29ee0",
+        "path": "."
+      },
+      "env": {
+        "CUMM_DISABLE_JIT": "1"
+      },
+      "build_cache_key": "aot-tensorview-sm120-nvcc-v4",
+      "note": "v0.7.13 matches spconv 2.3.8 requirement >=0.7.11,<0.8.0"
+    },
+    {
+      "name": "spconv",
+      "module": "spconv",
+      "source": {
+        "repo": "traveller59/spconv",
+        "ref": "263d6b47425ef843c82f997b12d8b714013d216c",
+        "path": "."
+      },
+      "requires": [
+        "cumm"
+      ],
+      "env": {
+        "CUMM_DISABLE_JIT": "1",
+        "SPCONV_DISABLE_JIT": "1"
+      },
+      "build_cache_key": "aot-tensorview-sm120-v3"
+    },
+    {
+      "name": "simple_knn",
+      "module": "simple_knn",
+      "source": {
+        "repo": "graphdeco-inria/gaussian-splatting",
+        "ref": "54c035f7834b564019656c3e3fcc3646292f727d",
+        "path": "submodules/simple-knn"
+      }
+    },
+    {
+      "name": "vox2seq",
+      "module": "vox2seq",
+      "source": {
+        "repo": "thivy/TRELLIS",
+        "ref": "d1e7adab2ba5d5bea824ae6190339d39b1a78617",
+        "path": "extensions/vox2seq"
+      },
+      "note": "已定位包含 setup.py 的历史 TRELLIS fork；源码一致性与许可待验收"
+    },
+    {
+      "name": "cumesh",
+      "module": "cumesh",
+      "source": {
+        "repo": "JeffreyXiang/CuMesh",
+        "ref": "12289e1062f0603f2f0d0771b02e1395d247f26f",
+        "path": "."
+      }
+    },
+    {
+      "name": "flex_gemm",
+      "module": "flex_gemm",
+      "source": {
+        "repo": "JeffreyXiang/FlexGEMM",
+        "ref": "6dd94a859c26ee8246888502eada3dd8ad85532e",
+        "path": "."
+      },
+      "build_cache_key": "windows-explicit-tensor-v1"
+    },
+    {
+      "name": "o_voxel",
+      "module": "o_voxel",
+      "source": {
+        "repo": "microsoft/TRELLIS.2",
+        "ref": "75fbf0183001ed9876c8dbb35de6b68552ee08bd",
+        "path": "o-voxel"
+      },
+      "requires": [
+        "cumesh",
+        "flex_gemm",
+        "nvdiffrast"
+      ],
+      "build_cache_key": "portable-double-literals-v1",
+      "note": "标准 C++ double 字面量，兼容 MSVC；不改变数值或 QEF/DDA 算法"
+    },
+    {
+      "name": "nvdiffrec",
+      "module": "nvdiffrec_render",
+      "source": {
+        "repo": "JeffreyXiang/nvdiffrec",
+        "ref": "b296927cc7fd01c2ac1087c8065c4d7248f72da4",
+        "path": "."
+      },
+      "note": "TRELLIS.2 renderutils upstream"
+    },
+    {
+      "name": "pyg_lib",
+      "module": "pyg_lib",
+      "source": {
+        "repo": "pyg-team/pyg-lib",
+        "ref": "d13e20662aaa075c82ab9c814f8c39789425bf7a",
+        "path": "."
+      },
+      "env": {
+        "FORCE_CUDA": "1"
+      },
+      "build_cache_key": "windows-nvtx3-v1"
+    },
+    {
+      "name": "torch_scatter",
+      "module": "torch_scatter",
+      "source": {
+        "repo": "rusty1s/pytorch_scatter",
+        "ref": "f514c10f920b5aeed2eb162092f0ad20d3edee52",
+        "path": "."
+      },
+      "env": {
+        "FORCE_CUDA": "1"
+      }
+    },
+    {
+      "name": "torch_sparse",
+      "module": "torch_sparse",
+      "source": {
+        "repo": "rusty1s/pytorch_sparse",
+        "ref": "ef897d8a019771c0d93d6de2e4d3dda52e8faf62",
+        "path": "."
+      },
+      "env": {
+        "FORCE_CUDA": "1"
+      }
+    },
+    {
+      "name": "torch_cluster",
+      "module": "torch_cluster",
+      "source": {
+        "repo": "rusty1s/pytorch_cluster",
+        "ref": "e9a855c284b45edcbf0282cf70ac09bee0ce4e49",
+        "path": "."
+      },
+      "env": {
+        "FORCE_CUDA": "1"
+      }
+    },
+    {
+      "name": "torch_spline_conv",
+      "module": "torch_spline_conv",
+      "source": {
+        "repo": "rusty1s/pytorch_spline_conv",
+        "ref": "b2360d5f271490c75f30e633e7da654fe6be0071",
+        "path": "."
+      },
+      "env": {
+        "FORCE_CUDA": "1"
+      },
+      "build_cache_key": "contiguous-gradient-v1",
+      "note": "修复连续内存假设与零步长反向梯度；不修改数学内核"
+    },
+    {
+      "name": "xformers",
+      "module": "xformers",
+      "source": {
+        "repo": "facebookresearch/xformers",
+        "ref": "eb0946a363464da96ea40afd1a7f72a907c25497",
+        "path": "."
+      },
+      "env": {
+        "FORCE_CUDA": "1"
+      },
+      "note": "固定 README 指定 0.0.31 / Torch 2.7.1 对应版本；独立 FlashAttention 2.8.3.post2 不在外部 ABI 范围内，优先使用 schema 兼容的 Torch 内置后端",
+      "build_cache_key": "cuda-only-submodules-safe-flash-dispatch-v3"
+    },
+    {
+      "name": "bitsandbytes",
+      "module": "bitsandbytes",
+      "source": {
+        "repo": "bitsandbytes-foundation/bitsandbytes",
+        "ref": "aedd0e3a63d8cd8c1af3b7876054225a75d83b8b",
+        "path": "."
+      },
+      "adapter": "bitsandbytes",
+      "note": "CMake CPU/CUDA shared libraries required"
+    },
+    {
+      "name": "flash_attn",
+      "module": "flash_attn",
+      "source": {
+        "path": "library/flash-attention"
+      },
+      "env": {
+        "FLASH_ATTENTION_FORCE_BUILD": "TRUE",
+        "FLASH_ATTN_CUDA_ARCHS": "80;120"
+      },
+      "build_cache_key": "flash-2.8.3.post2-cuda-only-v3",
+      "note": "v2.8.3.post2 (maintenance/security/gradient overflow fixes); SM80 covers SM86/89 within major architecture; SM120 requires native Blackwell cubin."
+    }
+  ],
+  "release_targets": {
+    "python": "3.12",
+    "torch": "2.7.1",
+    "cuda": "12.8",
+    "architectures": "8.6;8.9;12.0+PTX",
+    "required_gpu_families": [
+      "RTX 30",
+      "RTX 40",
+      "RTX 50",
+      "NVIDIA L40",
+      "NVIDIA L40S"
+    ],
+    "optional_optimization_policy": "fallback_or_explicit_unsupported",
+    "platforms": [
+      "linux_x86_64",
+      "win_amd64"
+    ],
+    "source_version_policy": "Prefer newest non-prerelease stable upstream source compatible with pinned Python/Torch/CUDA and all required GPU architectures; freeze immutable commits; require compile, install and GPU regression before accepting an upgrade."
+  }
+}

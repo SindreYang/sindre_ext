@@ -21,8 +21,8 @@
 - **Python**：3.12
 - **操作系统**：Windows / Linux
 - **PyTorch**：2.7.x（支持 RTX 50 系；扩展 wheel 按对应的 PyTorch/CUDA 版本选择）
-- **显卡**：1065 ~ 5090 消费级显卡  
-  - 计算能力：7.5 / 8.6 / 8.9 / 12.0  
+- **新版统一 wheel 显卡目标**：RTX 30/40/50 全系列及 NVIDIA L40/L40S（SM86 / SM89 / SM120）；不要求 RTX 20 系及更早显卡兼容。  
+  - 发布前按操作系统与架构完成实机验收；旧版历史 wheel 不继承该声明。  
   - [Nvidia显卡计算能力查询](https://developer.nvidia.com/cuda-gpus)
 - **包管理**：仅支持 pip，已去除 conda 支持
 
@@ -356,3 +356,41 @@ uv pip install vllm langchain metagpt llamafactory unsloth
 
 
 
+
+
+## 2.0 原生统一 wheel（开发中）
+
+原 README 的命令为历史版本安装参考；新版每种编译环境仅发布一个 sindre_ext wheel，不需要再安装独立的 diso 或 pointops。首批直接源码集成 pointops、pointops2、pointgroup_ops、diso；其余扩展通过统一全量构建流程接入，尚待真实 CUDA 编译与 GPU 验收。
+
+```bash
+git submodule update --init --recursive
+# 先安装匹配的 CUDA PyTorch、构建工具，设置 TORCH_CUDA_ARCH_LIST
+python scripts/build.py
+# 安装输出目录内唯一的 sindre_ext wheel
+```
+
+```python
+from sindre_ext import diso, pointops, pointops2, pointgroup_ops
+```
+
+历史资源下载（从源码目录运行）：可执行 python scripts/download.py --name diso，或加 --all 全量归档。详见 [扩展管理规范](docs/重构与扩展管理.md)。
+
+
+### 全量构建计划
+
+现有 README 的历史安装命令完整保留。聚焦 PyTorch/CUDA 原生算子及必要原生依赖，保留 25 个统一构建目标，详见 [全量扩展集成](docs/全量扩展集成.md)。`python scripts/build.py --list` 查看目标；默认全量构建，任一模块失败则不生成正式 wheel。当前属于集成开发阶段，尚非可安装发布版。
+
+**维护范围（2026-12-03）**：MONAI、libigl、Open3D、CLIP、kiui 改用官方安装；libmesh、libvoxelize、mesh_inpaint_processor 为 CPU 算法迁移候选（本 PR 不修改 sindre_bind）；trellis2_runtime 保留独立历史恢复工具；MinkowskiEngine 保留 Linux 历史源码，不进入新版统一 wheel（原生 Windows 不支持，现代 CUDA/编译器兼容成本较高）。旧 Release、历史下载命令及资源哈希均保留，不再作为新版 wheel 必须构建的目标。Open3D 特定 Torch 算子 ABI 需单独核对。保留 PyG、xformers、bitsandbytes 等与 Torch/CUDA 直接相关的扩展，即使有官方 wheel，也用于统一 ABI 源码构建。
+
+
+## 新版统一 wheel 发布兼容要求
+
+- Linux / Windows x64 分别一个 wheel，Python 3.12、Torch 2.7.1+cu128、CUDA 12.8；目标 `TORCH_CUDA_ARCH_LIST=8.6;8.9;12.0+PTX`。
+- RTX 30/40/50 的通用算子必须可用；硬件专属优化仅在能力匹配时启用，否则明确提示或回退通用实现，不静默改变精度。`sindre_ext.get_gpu_compatibility()` 查询 wheel 声明与当前 GPU 硬件能力；`require_gpu_feature()` 可作为调用方的特性检查。硬件能力不等同于算子已验证。
+- FlashAttention 采用 SM80（同代覆盖 SM86/89）和 SM120 原生代码，cumm 的 SM120 白名单已补充；实际内核仍需验证。
+- Windows 正式发布前要求不同机器安装、原生 DLL 加载及 GPU 实测；不依赖构建机源码目录、VS/nvcc PATH 或临时 DLL。独立无 GPU Runner 先验证四核心跨机安装与导入；全量 wheel 与实际 GPU 验收仍待完成。
+- 当前已验证的 Linux 历史产物仅 SM89，多架构新任务开始后不能将历史结果视为 30/50 实测。
+
+
+### 上游源码版本策略
+优先选择与固定 Python/Torch/CUDA ABI、Windows/Linux 及目标显卡兼容的最新正式稳定版本；不追 nightly、RC 或浮动 main。固定 tag 对应的 commit，每次升级单独记录上游变化，必须重新通过构建与功能验收。没有正式发行版的库选择经过复验的固定源码版本。xformers 等与 Torch 紧密绑定的组件不能为了版本号强行升级 Torch。L40/L40S 属于 SM89，纳入必验目标；历史 SM89 wheel 已在 L40S 通过基础实机测试，多架构新版本仍须复验。

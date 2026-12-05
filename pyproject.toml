@@ -1,0 +1,4 @@
+# 原生统一 wheel 必须在预装 Torch/CUDA 的环境构建。
+[build-system]
+requires = ["setuptools>=68", "wheel", "packaging>=23"]
+build-backend = "setuptools.build_meta"

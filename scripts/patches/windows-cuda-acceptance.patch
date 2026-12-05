@@ -1,0 +1,247 @@
+--- a/scripts/build.py
++++ b/scripts/build.py
+@@ -99,6 +99,14 @@
+         if source.count(old) != 1:
+             raise RuntimeError("xformers FlashAttention backend selection changed")
+         flash.write_text(source.replace(old, new, 1), encoding="utf-8")
++        if sys.platform == "win32":
++            # Windows 的 ABI3 文件名已是 _C.pyd；Torch 2.7.1 会误将 _C 当 ABI 标签删掉。
++            setup = src / "setup.py"
++            source = setup.read_text(encoding="utf-8")
++            old = "no_python_abi_suffix=True,"
++            if source.count(old) != 1:
++                raise RuntimeError("xformers extension filename configuration changed")
++            setup.write_text(source.replace(old, "no_python_abi_suffix=False,", 1), encoding="utf-8")
+     if name == "flash_attn" and sys.platform == "win32":
+         # 从只初始化 CUTLASS 的源码构建，不借用原 submodule 工作树或触发 CK 检出。
+         copied = scratch / "fa"
+@@ -106,6 +114,15 @@
+         src = copied
+         if not (src / "csrc/cutlass/include/cutlass/cutlass.h").is_file():
+             raise RuntimeError("FlashAttention CUDA CUTLASS headers missing")
++        # 上游仅处理 80/90/100/120；保持 Ampere 前端特性集，同时生成各目标原生机器码。
++        setup = src / "setup.py"
++        source = setup.read_text(encoding="utf-8")
++        old = '        cc_flag.append("arch=compute_80,code=sm_80")\n'
++        if source.count(old) != 1:
++            raise RuntimeError("FlashAttention upstream SM80 gencode anchor changed")
++        flags = old + "".join(f'        cc_flag.extend(["-gencode", "arch=compute_80,code=sm_{arch}"])\n'
++                              for arch in (86, 89))
++        setup.write_text(source.replace(old, flags, 1), encoding="utf-8")
+     if name == "pytorch3d" and sys.platform == "win32":
+         # 不直接修改 git submodule；复制到短路径的临时工作区后再适配 MSVC。
+         copied = scratch / "p3d"
+@@ -141,6 +158,37 @@
+                 raise RuntimeError(f"o_voxel literal source changed: {old}")
+             source = source.replace(old, new, 1)
+         grid.write_text(source, encoding="utf-8")
++        if sys.platform == "win32":
++            # Tensor.size() 返回 int64_t，避免 MSVC C2398，保留后续索引的 size_t。
++            neighbor = src / "src/io/filter_neighbor.cpp"
++            source = neighbor.read_text(encoding="utf-8")
++            for result, features in (("delta", "attr"), ("attr", "delta")):
++                old = f"torch::Tensor {result} = torch::zeros({{N, C}}, torch::dtype(torch::kUInt8));"
++                new = (f"torch::Tensor {result} = torch::zeros("
++                       f"{{coord.size(0), {features}.size(1)}}, torch::dtype(torch::kUInt8));")
++                if source.count(old) != 1:
++                    raise RuntimeError(f"o_voxel neighbor allocation changed: {result}")
++                source = source.replace(old, new, 1)
++            neighbor.write_text(source, encoding="utf-8")
++            parent = src / "src/io/filter_parent.cpp"
++            source = parent.read_text(encoding="utf-8")
++            for result, features in (("delta", "attr"), ("attr", "delta")):
++                old = f"torch::Tensor {result} = torch::zeros({{N_leaf, C}}, torch::kUInt8);"
++                new = (f"torch::Tensor {result} = torch::zeros("
++                       f"{{{features}.size(0), {features}.size(1)}}, torch::kUInt8);")
++                if source.count(old) != 1:
++                    raise RuntimeError(f"o_voxel parent allocation changed: {result}")
++                source = source.replace(old, new, 1)
++            parent.write_text(source, encoding="utf-8")
++            svo = src / "src/io/svo.cpp"
++            source = svo.read_text(encoding="utf-8")
++            for buffer in ("svo", "codes"):
++                old = f"{{{buffer}.size()}}"
++                new = f"{{static_cast<int64_t>({buffer}.size())}}"
++                if source.count(old) != 1:
++                    raise RuntimeError(f"o_voxel octree allocation changed: {buffer}")
++                source = source.replace(old, new, 1)
++            svo.write_text(source, encoding="utf-8")
+     if name == "flex_gemm" and sys.platform == "win32":
+         # 泛型 lambda 中 auto 的初始化依赖模板参数，MSVC/NVCC 无法稳定解析 data_ptr<T>。
+         # 显式 Tensor 类型消除依赖名歧义，不修改算法、数据类型或 CUDA kernel。
+@@ -281,6 +329,7 @@
+                 for header in ("tensorview/core/all.h", "tensorview/pybind_utils.h"):
+                     if "cumm/include/" + header not in archive.namelist():
+                         raise RuntimeError(f"cumm wheel 缺少运行时头文件: {header}")
++    check_windows_xformers_wheel(wheels[0], name)
+     # 诊断构建也验证真实模块根与平台标签，避免空壳 wheel 被记为成功。
+     with tempfile.TemporaryDirectory(dir=scratch) as audit:
+         metadata = unpack_wheel(wheels[0], Path(audit), component)
+@@ -288,6 +337,21 @@
+         if not any(p == module or p.startswith(module + ".") for p in metadata["roots"]):
+             raise RuntimeError(f"wheel 缺少预期模块: {module}")
+     return wheels[0]
++
++
++def check_windows_xformers_wheel(wheel, name):
++    """按 xFormers 自己的 Windows 扩展加载规则验证 wheel。"""
++    if sys.platform != "win32" or name != "xformers":
++        return
++    from importlib.machinery import EXTENSION_SUFFIXES
++    expected = {"xformers/_C" + suffix for suffix in EXTENSION_SUFFIXES}
++    with zipfile.ZipFile(wheel) as archive:
++        matches = [item for item in archive.infolist() if item.filename in expected]
++        if len(matches) != 1:
++            raise RuntimeError("xformers wheel 缺少唯一可加载的 _C 原生模块")
++        with archive.open(matches[0]) as binary:
++            if binary.read(2) != b"MZ":
++                raise RuntimeError("xformers _C 原生模块不是 Windows PE 文件")
+ 
+ 
+ def unpack_wheel(wheel, target, component=None):
+@@ -353,6 +417,7 @@
+     unpack_wheel(core, target)
+     records = {}
+     for component, wheel in built:
++        check_windows_xformers_wheel(wheel, component["name"])
+         records[component["name"]] = unpack_wheel(wheel, target, component)
+         module = component["module"].split(".")[0]
+         if not any(p == module or p.startswith(module + ".") for p in records[component["name"]]["roots"]):
+@@ -576,6 +641,10 @@
+     def component_identity(component):
+         source = component["source"]
+         identity = {"component": component, "build_cache_key": component.get("build_cache_key", "v1")}
++        if sys.platform == "win32" and component["name"] in ("xformers", "o_voxel"):
++            identity["windows_source_fix"] = "native-extension-v2" if component["name"] == "o_voxel" else "native-extension-v1"
++        if sys.platform == "win32" and component["name"] == "flash_attn":
++            identity["windows_source_fix"] = "flash-attn-native-sm86-sm89-v1"
+         if source.get("path") and not source.get("repo") and not source.get("recover_python"):
+             local_source = ROOT / source["path"]
+             identity["local_source_sha256"] = tree_digest([local_source])
+@@ -659,6 +728,7 @@
+                 if any(report.get(dep, {}).get("status") != "built" for dep in component.get("requires", [])):
+                     raise RuntimeError("构建依赖尚未成功")
+                 wheel = cached(name, lambda: build_component(component, scratch, dependency_path), component_identity(component))
++                check_windows_xformers_wheel(wheel, name)
+                 # 只将明确声明的构建依赖放入临时环境，避免污染用户环境。
+                 if any(name in x.get("requires", []) for x in COMPONENTS):
+                     run([sys.executable, "-m", "pip", "install", "--no-deps", "--target", str(dependency_path), str(wheel)])
+--- a/scripts/audit_cuda_arch.py
++++ b/scripts/audit_cuda_arch.py
+@@ -21,7 +21,13 @@
+                for s in cubins)
+ 
+ 
+-def inspect_binary(tool, path):
++def native_missing(cubins, *, exact=False):
++    """列出缺失的原生目标；严格 Windows 审计要求确切架构，不接受同代替代。"""
++    return [f"sm_{t}" for t in TARGETS
++            if not (str(t) in cubins if exact else covers(cubins, t))]
++
++
++def inspect_binary(tool, path, *, exact=False):
+     """分别读取原生机器码和 PTX；CPU 动态库无设备代码是正常情况。"""
+     result = {}
+     for key, option in (("cubin", "--list-elf"), ("ptx", "--list-ptx")):
+@@ -31,7 +37,7 @@
+         if proc.returncode and not re.search(r"(?:does not contain|could not find any|no)\s+(?:device code|elf|ptx)", output, re.I):
+             raise RuntimeError(f"{path}: {option}: {output[-1000:]}")
+         result[key] = parse_arches(output)
+-    result["missing_native"] = [f"sm_{t}" for t in TARGETS if not covers(result["cubin"], t)]
++    result["missing_native"] = native_missing(result["cubin"], exact=exact)
+     return result
+ 
+ 
+@@ -40,7 +46,7 @@
+     return name.endswith((".so", ".pyd", ".dll")) or ".so." in name
+ 
+ 
+-def audit(root, tool):
++def audit(root, tool, *, exact=False):
+     """按组件记录机器码覆盖；不把多个架构之并集等同于每个算子可用。"""
+     root = Path(root).resolve()
+     records = json.loads((root / "sindre_ext/_bundled.json").read_text(encoding="utf-8"))
+@@ -57,12 +63,12 @@
+             if not path.is_relative_to(root) or not path.is_file():
+                 raise RuntimeError(f"wheel native file missing or outside package: {rel}")
+             try:
+-                binaries[rel] = inspect_binary(tool, path)
++                binaries[rel] = inspect_binary(tool, path, exact=exact)
+             except Exception as exc:
+                 binaries[rel] = {"error": str(exc)}
+         device = [x for x in binaries.values() if x.get("cubin") or x.get("ptx")]
+         union = sorted({s for x in device for s in x.get("cubin", [])})
+-        missing = [f"sm_{t}" for t in TARGETS if not covers(union, t)]
++        missing = native_missing(union, exact=exact)
+         errors = any("error" in x for x in binaries.values())
+         partial = [rel for rel, x in binaries.items() if (x.get("cubin") or x.get("ptx")) and x.get("missing_native")]
+         report[name] = {"native_arches": union, "missing_native": missing, "partial_binaries": partial,
+@@ -79,14 +85,19 @@
+     parser.add_argument("--cuobjdump", type=Path, required=True)
+     parser.add_argument("--output", type=Path, required=True)
+     parser.add_argument("--strict", action="store_true", help="所有组件至少存在覆盖三个目标的原生机器码，否则失败")
++    parser.add_argument("--strict-windows-native", action="store_true",
++                        help="Windows 每个含 CUDA 代码的动态库都必须含确切 sm_86/89/120 cubin")
+     args = parser.parse_args()
+     if not args.cuobjdump.is_file():
+         raise FileNotFoundError(args.cuobjdump)
+-    report = audit(args.root, args.cuobjdump)
++    report = audit(args.root, args.cuobjdump, exact=args.strict_windows_native)
+     args.output.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+     # 专用二进制可能合理缺失某架构，必须另行审查其运行时分派；不可用此报告代替 GPU 实测。
+-    if args.strict and any(x["status"] in ("missing_arch", "no_device_code", "inspect_error") for x in report.values()):
+-        raise SystemExit("存在尚未确认三架构原生机器码的组件；详见审计报告")
++    failures = {"missing_arch", "no_device_code", "inspect_error"}
++    if args.strict_windows_native:
++        failures.add("partial_binary_coverage")
++    if (args.strict or args.strict_windows_native) and any(x["status"] in failures for x in report.values()):
++        raise SystemExit("存在尚未确认三架构原生机器码的组件或动态库；详见审计报告")
+ 
+ 
+ if __name__ == "__main__":
+--- a/tests/test_cuda_arch.py
++++ b/tests/test_cuda_arch.py
+@@ -1,7 +1,14 @@
+ """CUDA 二进制架构审计的离线测试。"""
++from pathlib import Path
++import json
++import sys
++import tempfile
+ import unittest
++from unittest.mock import patch
+ 
+-from scripts.audit_cuda_arch import covers, parse_arches
++from scripts import audit_cuda_arch
++
++from scripts.audit_cuda_arch import covers, native_missing, parse_arches
+ 
+ 
+ class ArchitectureAuditTest(unittest.TestCase):
+@@ -18,6 +25,27 @@
+         self.assertFalse(covers(["120a"], 120))
+         self.assertFalse(covers([], 120))
+ 
++    def test_exact_native_does_not_substitute_same_family_or_ptx(self):
++        self.assertEqual(native_missing(["80", "120"]), [])
++        self.assertEqual(native_missing(["80", "120"], exact=True), ["sm_86", "sm_89"])
++        self.assertEqual(native_missing(["86", "89", "120a"], exact=True), ["sm_120"])
++        self.assertEqual(native_missing(["86", "89", "120"], exact=True), [])
++
++    def test_windows_gate_fails_partial_but_preserves_existing_strict_mode(self):
++        report = {"ext": {"status": "partial_binary_coverage", "partial_binaries": ["ext/_C.pyd"]}}
++        with tempfile.TemporaryDirectory() as tmp:
++            out = Path(tmp) / "report.json"
++            base = ["audit", "--root", tmp, "--cuobjdump", __file__, "--output", str(out)]
++            with patch.object(audit_cuda_arch, "audit", return_value=report) as inspect:
++                with patch.object(sys, "argv", base + ["--strict"]):
++                    audit_cuda_arch.main()
++                self.assertEqual(inspect.call_args.kwargs, {"exact": False})
++                with patch.object(sys, "argv", base + ["--strict-windows-native"]):
++                    with self.assertRaises(SystemExit):
++                        audit_cuda_arch.main()
++                self.assertEqual(inspect.call_args.kwargs, {"exact": True})
++                self.assertEqual(json.loads(out.read_text(encoding="utf-8")), report)
++
+ 
+ if __name__ == "__main__":
+     unittest.main()

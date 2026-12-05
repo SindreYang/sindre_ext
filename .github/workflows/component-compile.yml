@@ -1,0 +1,87 @@
+# 独立源码编译诊断；限制并发与时间，不上传二进制。
+name: Component compile
+on:
+  push:
+    branches: ["feat/**"]
+    paths: [".github/workflows/component-compile.yml", "scripts/build.py", "library/components.json"]
+  workflow_dispatch:
+    inputs:
+      batch:
+        type: choice
+        options: [first, second, third, all, sparse, diff_gaussian]
+        default: sparse
+permissions:
+  contents: read
+concurrency:
+  group: component-compile-${{ github.ref }}-${{ github.sha }}-${{ inputs.batch || 'sparse' }}
+  cancel-in-progress: false
+jobs:
+  select:
+    runs-on: ubuntu-latest
+    outputs:
+      components: ${{ steps.select.outputs.components }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: select
+        env:
+          BATCH: ${{ inputs.batch || 'sparse' }}
+        run: |
+          python - <<'PY'
+          import json, os
+          groups = {"first":["nvdiffrec","bitsandbytes","pytorch3d","pointnet2_ops","torch_scatter","torch_cluster","vox2seq"],"second":["nvdiffrast","diff_gaussian_rasterization","custom_rasterizer","pyg_lib","torch_sparse","torch_spline_conv","simple_knn","cumesh","flex_gemm","o_voxel"],"third":["cumm","spconv","flash_attn","xformers"],"sparse":["cumm","spconv"],"diff_gaussian":["diff_gaussian_rasterization"]}
+          batch = os.environ["BATCH"]
+          selected = list(dict.fromkeys(x for group in groups.values() for x in group)) if batch == "all" else groups[batch]
+          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+              print("components=" + json.dumps(selected), file=out)
+          PY
+  compile:
+    needs: select
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        component: ${{ fromJSON(needs.select.outputs.components) }}
+    env:
+      TORCH_CUDA_ARCH_LIST: "8.6;8.9;12.0+PTX"
+      MAX_JOBS: "2"
+      CMAKE_BUILD_PARALLEL_LEVEL: "2"
+      CUDA_HOME: /usr/local/cuda-12.8
+      COMPONENT: ${{ matrix.component }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Initialize selected local submodule
+        run: |
+          case "$COMPONENT" in
+            pytorch3d) git submodule update --init --recursive library/pytorch3d ;;
+            flash_attn) git submodule update --init library/flash-attention && git -C library/flash-attention submodule update --init csrc/cutlass ;;
+          esac
+      - name: Prepare native build tools
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc
+          if ! test -x "$CUDA_HOME/bin/nvcc"; then
+            wget -q https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2404/x86_64/cuda-keyring_1.1-1_all.deb -O /tmp/cuda-keyring.deb
+            sudo dpkg -i /tmp/cuda-keyring.deb
+            sudo apt-get update -q
+            sudo apt-get install -y --no-install-recommends cuda-toolkit-12-8
+          fi
+          sudo apt-get update -q
+          sudo apt-get install -y --no-install-recommends libopenblas-dev libeigen3-dev
+          echo "$CUDA_HOME/bin" >> "$GITHUB_PATH"
+          "$CUDA_HOME/bin/nvcc" --version
+          df -h /
+      - name: Prepare pinned Python environment
+        run: |
+          python -m pip install --no-cache-dir torch==2.7.1 --index-url https://download.pytorch.org/whl/cu128
+          python -m pip install --no-cache-dir "setuptools>=77.0.3" wheel packaging ninja numpy trimesh pybind11 scikit-build-core trove-classifiers cmake Cython scipy einops pccm ccimport fire psutil typing_extensions
+      - name: Compile and verify selected component
+        run: python scripts/build.py --component "$COMPONENT" --output "$RUNNER_TEMP/compile-report"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: report-${{ matrix.component }}
+          path: ${{ runner.temp }}/compile-report/build-report.json
