@@ -99,6 +99,85 @@ class PackTest(unittest.TestCase):
                         check=True,
                     )
 
+    def test_windows_flex_gemm_import_preserves_gpu_behavior(self):
+        root_init = (
+            "USE_AUTOTUNE_CACHE = True\n"
+            "from . import kernels\nfrom . import ops\nfrom . import utils\n\n\n"
+            "if USE_AUTOTUNE_CACHE:\n    utils.load_autotune_cache()\n"
+        )
+        kernel_init = "from . import triton\nfrom . import cuda\n"
+        runtime = """
+import importlib
+import sys
+from types import SimpleNamespace
+sys.path.insert(0, sys.argv[1])
+gpu = sys.argv[2] == 'gpu'
+calls = []
+def device():
+    calls.append('selection')
+    if not gpu:
+        raise RuntimeError('original missing CUDA driver')
+    return 'test-device'
+sys.modules['torch'] = SimpleNamespace(cuda=SimpleNamespace(
+    is_available=lambda: gpu, get_device_name=device))
+import o_voxel
+import flex_gemm
+assert 'flex_gemm.kernels.cuda' in sys.modules
+assert callable(o_voxel.grid_sample_3d)
+assert flex_gemm.utils.calls == (['cache'] if gpu else [])
+assert calls == (['selection'] if gpu else [])
+if gpu:
+    assert flex_gemm.kernels.triton.device == 'test-device'
+    assert calls == ['selection']
+else:
+    assert 'flex_gemm.kernels.triton' not in sys.modules
+    try:
+        flex_gemm.kernels.triton
+    except RuntimeError as exc:
+        assert str(exc) == 'original missing CUDA driver'
+    else:
+        raise AssertionError('Triton use should report its original driver error')
+    assert calls == ['selection']
+"""
+        for platform, kernel in (("win32", kernel_init), ("linux", kernel_init),
+                                 ("win32", kernel_init + "# upstream changed\n")):
+            with self.subTest(platform=platform, changed_source=kernel != kernel_init):
+                with tempfile.TemporaryDirectory() as directory:
+                    root = Path(directory)
+                    core = self.make_wheel(root, "sindre_ext", "2.0.0", {"sindre_ext/__init__.py": ""})
+                    flex = self.make_wheel(root, "flex_gemm", "0.0.1", {
+                        "flex_gemm/__init__.py": root_init,
+                        "flex_gemm/kernels/__init__.py": kernel,
+                        "flex_gemm/kernels/cuda.py": "",
+                        "flex_gemm/kernels/triton.py": "import torch\ndevice = torch.cuda.get_device_name()\n",
+                        "flex_gemm/ops/__init__.py": "",
+                        "flex_gemm/ops/grid_sample.py": "def grid_sample_3d(): pass\n",
+                        "flex_gemm/utils.py": "calls = []\ndef load_autotune_cache(): calls.append('cache')\n",
+                    })
+                    voxel = self.make_wheel(root, "o_voxel", "0.0.1", {
+                        "o_voxel/__init__.py": "from flex_gemm.ops.grid_sample import grid_sample_3d\n",
+                    })
+                    built = [({"name": "flex_gemm", "module": "flex_gemm"}, flex),
+                             ({"name": "o_voxel", "module": "o_voxel"}, voxel)]
+                    output = root / "output"
+                    output.mkdir()
+                    with patch("scripts.build.sys", SimpleNamespace(platform=platform, executable=sys.executable)):
+                        args = (core, built, root / "package", output, root)
+                        if kernel != kernel_init:
+                            with self.assertRaisesRegex(RuntimeError, "FlexGEMM import source changed"):
+                                pack_all(*args)
+                            self.assertEqual(list(output.glob("*.whl")), [])
+                            continue
+                        pack_all(*args)
+                    wheel = next(output.glob("*.whl"))
+                    if platform == "linux":
+                        with zipfile.ZipFile(wheel) as z:
+                            self.assertEqual(z.read("flex_gemm/__init__.py").decode(), root_init)
+                            self.assertEqual(z.read("flex_gemm/kernels/__init__.py").decode(), kernel_init)
+                        continue
+                    for mode in ("cpu", "gpu"):
+                        subprocess.run([sys.executable, "-I", "-c", runtime, str(wheel), mode], check=True)
+
     def test_incompatible_dependency(self):
         with tempfile.TemporaryDirectory() as directory:
             with self.assertRaisesRegex(RuntimeError, "不兼容"):

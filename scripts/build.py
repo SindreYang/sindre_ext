@@ -369,6 +369,40 @@ def adapt_bundled_windows_versions(target, records):
     init.write_text(source.replace(expected, f"__version__ = {version!r}\n", 1), encoding="utf-8")
 
 
+def adapt_windows_flex_gemm(target):
+    """让 Windows 无驱动环境能导入，保留真实 GPU 的原调优路径。"""
+    package = target / "flex_gemm"
+    init = package / "__init__.py"
+    kernels = package / "kernels" / "__init__.py"
+    root_source = init.read_text(encoding="utf-8")
+    kernel_source = kernels.read_text(encoding="utf-8")
+    root_anchor = (
+        "from . import kernels\nfrom . import ops\nfrom . import utils\n\n\n"
+        "if USE_AUTOTUNE_CACHE:\n    utils.load_autotune_cache()\n"
+    )
+    kernel_anchor = "from . import triton\nfrom . import cuda\n"
+    if root_source.count(root_anchor) != 1 or kernel_source != kernel_anchor:
+        raise RuntimeError("FlexGEMM import source changed; recheck CUDA initialization")
+    root_patch = (
+        "import torch\n\n"
+        "_GPU_AVAILABLE = torch.cuda.is_available()\n"
+        "from . import kernels\nfrom . import ops\nfrom . import utils\n\n\n"
+        "if USE_AUTOTUNE_CACHE and _GPU_AVAILABLE:\n    utils.load_autotune_cache()\n"
+    )
+    kernel_patch = (
+        "from importlib import import_module\n"
+        "from .. import _GPU_AVAILABLE\n\n"
+        "if _GPU_AVAILABLE:\n    from . import triton\n"
+        "from . import cuda\n\n"
+        "def __getattr__(name):\n"
+        "    if name == 'triton':\n"
+        "        return import_module('.triton', __name__)\n"
+        "    raise AttributeError(name)\n"
+    )
+    init.write_text(root_source.replace(root_anchor, root_patch, 1), encoding="utf-8")
+    kernels.write_text(kernel_patch, encoding="utf-8")
+
+
 def pack_all(core, built, target, output, scratch):
     """将源码构建的中间产物重新打包为单个 distribution 并重建 RECORD。"""
     unpack_wheel(core, target)
@@ -379,6 +413,8 @@ def pack_all(core, built, target, output, scratch):
         if not any(p == module or p.startswith(module + ".") for p in records[component["name"]]["roots"]):
             raise RuntimeError(f"缺少预期导入模块: {component['name']} -> {module}")
     adapt_bundled_windows_versions(target, records)
+    if sys.platform == "win32" and "flex_gemm" in records:
+        adapt_windows_flex_gemm(target)
     # simple_knn 上游只有 namespace 包；将统一 wheel 中的包变为普通包，
     # 防止 Python 将用户环境中同名 namespace 路径合并进来。
     if "simple_knn" in records:
