@@ -201,6 +201,114 @@ def check_graph_and_acceleration():
     print("OP PASS bitsandbytes NF4 quantization roundtrip", flush=True)
 
 
+
+def check_remaining_components():
+    """覆盖此前缺少真实函数验收的六个扩展。"""
+    from pointnet2_ops import _ext as pointnet_native
+    from pointnet2_ops import pointnet2_utils as pn
+    from sindre_ext import vox2seq, pyg_lib, custom_rasterizer
+    from diff_gaussian_rasterization import GaussianRasterizationSettings, GaussianRasterizer
+    from nvdiffrec_render import renderutils as ru
+
+    # 点云采样、邻域与原生 gather 梯度。
+    assert pointnet_native.__file__.endswith((".so", ".pyd"))
+    xyz = torch.tensor([[[0., 0., 0.], [1., 0., 0.], [3., 0., 0.], [9., 0., 0.]]], device="cuda")
+    sampled = pn.furthest_point_sample(xyz, 2)
+    assert sampled.is_cuda and sampled.unique().numel() == 2
+    torch.testing.assert_close(xyz[0, sampled[0].long(), 0].sort().values,
+                               torch.tensor([0., 9.], device="cuda"))
+    dist, idx = pn.three_nn(xyz[:, :1].contiguous(), xyz)
+    torch.testing.assert_close(dist, torch.tensor([[[0., 1., 3.]]], device="cuda"))
+    torch.testing.assert_close(idx.long(), torch.tensor([[[0, 1, 2]]], device="cuda"))
+    feat = torch.tensor([[[2., 4., 8., 16.]]], device="cuda", requires_grad=True)
+    gathered = pn.gather_operation(feat, torch.tensor([[0, 2, 2]], dtype=torch.int32, device="cuda"))
+    torch.testing.assert_close(gathered, torch.tensor([[[2., 8., 8.]]], device="cuda"))
+    gathered.sum().backward()
+    torch.testing.assert_close(feat.grad, torch.tensor([[[1., 0., 2., 0.]]], device="cuda"))
+    torch.cuda.synchronize()
+    print("OP PASS pointnet2_ops FPS, three_nn, gather backward", flush=True)
+
+    # 体素坐标编解码，同时覆盖坐标排列与两种编码。
+    coords = torch.tensor([[0, 0, 0], [1, 2, 3], [31, 7, 9], [1023, 1023, 1023]],
+                          dtype=torch.int32, device="cuda")
+    for mode in ("z_order", "hilbert"):
+        code = vox2seq.encode(coords, permute=[2, 0, 1], mode=mode)
+        assert code.is_cuda and code.unique().numel() == len(coords)
+        restored = vox2seq.decode(code, permute=[2, 0, 1], mode=mode)
+        torch.testing.assert_close(restored.to(torch.int32), coords)
+    torch.cuda.synchronize()
+    print("OP PASS vox2seq Morton/Hilbert roundtrip", flush=True)
+
+    # PyG 的融合采样加法必须执行原生 CUDA dispatch，而非 index_sort 的 Torch 回退。
+    left = torch.tensor([[1., 2.], [3., 4.]], device="cuda")
+    right = torch.tensor([[10., 20.], [30., 40.]], device="cuda")
+    li = torch.tensor([1, 0, 1], device="cuda")
+    ri = torch.tensor([0, 1, 1], device="cuda")
+    actual = pyg_lib.ops.sampled_add(left, right, li, ri)
+    assert actual.is_cuda
+    torch.testing.assert_close(actual, left[li] + right[ri])
+    torch.cuda.synchronize()
+    print("OP PASS pyg_lib sampled_add", flush=True)
+
+    # Hunyuan3D 原生光栅化：前景、背景、重心坐标与常量属性插值。
+    pos = torch.tensor([[[-.7, -.7, .5, 1.], [.7, -.7, .5, 1.], [0., .7, .5, 1.]]],
+                       device="cuda")
+    tri = torch.tensor([[0, 1, 2]], dtype=torch.int32, device="cuda")
+    fi, bary = custom_rasterizer.rasterize(pos, tri, [32, 32], torch.empty(0, device="cuda"))
+    assert fi.is_cuda and bary.is_cuda
+    mask = fi > 0
+    assert mask.any() and (~mask).any()
+    assert (fi[mask] == 1).all()
+    torch.testing.assert_close(bary[mask].sum(-1), torch.ones_like(bary[mask].sum(-1)),
+                               atol=1e-5, rtol=1e-5)
+    col = torch.full((1, 3, 1), .25, device="cuda")
+    image = custom_rasterizer.interpolate(col, fi, bary, tri)
+    torch.testing.assert_close(image[0][mask], torch.full_like(image[0][mask], .25),
+                               atol=1e-5, rtol=1e-5)
+    torch.cuda.synchronize()
+    print("OP PASS custom_rasterizer rasterize/interpolate", flush=True)
+
+    # nvdiffrec 原生变换与纯 Torch 参考值及输入梯度对照。
+    points = torch.tensor([[[1., 2., 3.], [-1., 0., 2.]]], device="cuda", requires_grad=True)
+    matrix = torch.eye(4, device="cuda").unsqueeze(0)
+    matrix[:, :3, 3] = torch.tensor([2., 3., 4.], device="cuda")
+    actual = ru.xfm_points(points, matrix, use_python=False)
+    reference = ru.xfm_points(points, matrix, use_python=True)
+    assert actual.is_cuda
+    torch.testing.assert_close(actual, reference)
+    torch.testing.assert_close(torch.autograd.grad(actual.sum(), points)[0],
+                               torch.autograd.grad(reference.sum(), points)[0])
+    torch.cuda.synchronize()
+    print("OP PASS nvdiffrec xfm_points and backward", flush=True)
+
+    # 单个可见 Gaussian 的实际渲染及颜色梯度。
+    eye = torch.eye(4, device="cuda")
+    settings = GaussianRasterizationSettings(
+        image_height=32, image_width=32, tanfovx=1., tanfovy=1.,
+        bg=torch.zeros(3, device="cuda"), scale_modifier=1.,
+        viewmatrix=eye, projmatrix=eye, sh_degree=0,
+        campos=torch.zeros(3, device="cuda"), prefiltered=False, debug=False)
+    rasterizer = GaussianRasterizer(settings)
+    xyz = torch.tensor([[0., 0., 1.]], device="cuda")
+    screen = torch.zeros_like(xyz, requires_grad=True)
+    color = torch.tensor([[.8, .2, .1]], device="cuda", requires_grad=True)
+    opacity = torch.tensor([[.8]], device="cuda")
+    scales = torch.full((1, 3), .15, device="cuda")
+    rotations = torch.tensor([[1., 0., 0., 0.]], device="cuda")
+    assert rasterizer.markVisible(xyz).all()
+    image, radii = rasterizer(xyz, screen, opacity, colors_precomp=color,
+                              scales=scales, rotations=rotations)
+    assert image.is_cuda and radii.is_cuda and image.shape == (3, 32, 32)
+    assert (radii > 0).all() and torch.isfinite(image).all()
+    assert image[0].max() > 0
+    torch.testing.assert_close(image[1], image[0] * .25, atol=1e-5, rtol=1e-5)
+    image.sum().backward()
+    assert color.grad is not None and torch.isfinite(color.grad).all()
+    assert (color.grad > 0).all()
+    torch.cuda.synchronize()
+    print("OP PASS diff_gaussian_rasterization render and backward", flush=True)
+
+
 def main():
     """验证内部模块归属及至少一个可微网格生成操作。"""
     if not torch.cuda.is_available():
@@ -283,6 +391,7 @@ def main():
     check_geometry()
     check_graph_and_acceleration()
     check_point_cloud()
+    check_remaining_components()
     print("CUDA native smoke passed", flush=True)
 
 
