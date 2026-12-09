@@ -37,7 +37,8 @@ def check_geometry():
         recovered = flex_gemm.ops.serialize.decode_seq(code, shape, mode=mode)
         torch.testing.assert_close(recovered.to(torch.int32), batched)
     torch.cuda.synchronize()
-    print("OP PASS o_voxel and flex_gemm coordinate roundtrip", flush=True)
+    print("OP PASS o_voxel coordinate roundtrip", flush=True)
+    print("OP PASS flex_gemm coordinate roundtrip", flush=True)
 
     # simple_knn: 四个单位正方形顶点的三个邻点平方距离均值为 4/3。
     distances = knn.distCUDA2(vertices.contiguous())
@@ -90,7 +91,8 @@ def check_point_cloud():
         torch.testing.assert_close(grouped, feat.detach()[indices.long()])
         grouped.sum().backward()
         torch.testing.assert_close(feat.grad, torch.tensor([[1., 1.], [1., 1.], [2., 2.], [0., 0.]], device="cuda"))
-    print("OP PASS pointops and pointops2 KNN, FPS and grouping backward", flush=True)
+    print("OP PASS pointops KNN, FPS and grouping backward", flush=True)
+    print("OP PASS pointops2 KNN, FPS and grouping backward", flush=True)
 
     # 两个批次坐标重叠也不能跨批次连接；邻域计数从不足容量自动扩展。
     xyz = torch.tensor([[0., 0., 0.], [0.2, 0., 0.], [0., 0., 0.], [0.2, 0., 0.]], device="cuda")
@@ -344,6 +346,7 @@ def main():
     vertices.square().sum().backward()
     torch.cuda.synchronize()
     assert sdf.grad is not None and torch.isfinite(sdf.grad).all()
+    print("OP PASS diso DiffMC forward and backward", flush=True)
     # 真实 CUDA 算子：scatter、KNN、FlashAttention 与稀疏卷积。
     from sindre_ext import torch_scatter, flash_attn
     from pytorch3d.ops import knn_points
@@ -372,13 +375,19 @@ def main():
     torch.testing.assert_close(sums, torch.tensor([6.,22.],device="cuda"))
     sums.sum().backward()
     torch.testing.assert_close(x.grad, torch.ones_like(x))
+    torch.cuda.synchronize()
+    print("OP PASS torch_scatter scatter_add backward", flush=True)
     p = torch.randn(1,16,3,device="cuda")
     assert torch.allclose(knn_points(p,p,K=1).dists, torch.zeros(1,16,1,device="cuda"), atol=1e-5)
+    torch.cuda.synchronize()
+    print("OP PASS pytorch3d KNN", flush=True)
     q = torch.randn(1,32,2,32,device="cuda",dtype=torch.float16,requires_grad=True)
     y = flash_attn.flash_attn_func(q,q,q)
     assert torch.isfinite(y).all()
     y.float().sum().backward()
     assert torch.isfinite(q.grad).all()
+    torch.cuda.synchronize()
+    print("OP PASS flash_attn forward and backward", flush=True)
     features = torch.randn(2,8,device="cuda",requires_grad=True)
     indices = torch.tensor([[0,1,1,1],[0,1,1,2]], device="cuda",dtype=torch.int32)
     sparse = spconv.SparseConvTensor(features, indices, [4,4,4], 1)
@@ -388,6 +397,7 @@ def main():
     result.sum().backward()
     torch.cuda.synchronize()
     assert features.grad is not None and torch.isfinite(features.grad).all()
+    print("OP PASS spconv SubMConv3d backward", flush=True)
     check_geometry()
     check_graph_and_acceleration()
     check_point_cloud()
