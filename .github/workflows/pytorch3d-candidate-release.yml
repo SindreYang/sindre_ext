@@ -158,7 +158,7 @@ jobs:
         with:
           name: pytorch3d-candidate-${{ matrix.platform }}
           path: ${{ runner.temp }}/p3d-out/stage/pytorch3d/*.whl
-          retention-days: 90
+          retention-days: 1
           compression-level: 0
           if-no-files-found: error
   store-draft:
