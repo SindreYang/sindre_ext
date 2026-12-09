@@ -1,0 +1,122 @@
+name: Windows PyTorch3D CUDA wheel regression
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/windows-pytorch3d-cuda.yml'
+      - 'scripts/build.py'
+      - 'library/components.json'
+      - 'library/pytorch3d'
+      - 'tests/pytorch3d_cuda_smoke.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: pytorch3d-windows-native-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  native:
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: [self-hosted, Windows, X64]
+    timeout-minutes: 180
+    env:
+      PYTHONUTF8: '1'
+      TORCH_CUDA_ARCH_LIST: '8.6;8.9;12.0+PTX'
+      MAX_JOBS: '2'
+      DISTUTILS_USE_SDK: '1'
+      MSSdk: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: false
+      - name: Build and verify isolated native Windows candidate
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          function Invoke-Checked {
+            param([string]$Program,[string[]]$Arguments)
+            & $Program @Arguments
+            if ($LASTEXITCODE -ne 0) { throw "$Program failed: $LASTEXITCODE" }
+          }
+          $root = Join-Path $env:RUNNER_TEMP "p3d-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
+          $env:UV_PYTHON_INSTALL_DIR = Join-Path $root 'python'
+          $env:UV_PYTHON_PREFERENCE = 'only-managed'
+          $scratch = Join-Path ([IO.Path]::GetPathRoot($env:RUNNER_TEMP)) ("p3d-" + [guid]::NewGuid().ToString('N').Substring(0,12))
+          New-Item -ItemType Directory -Force $root,$scratch | Out-Null
+          try {
+            Invoke-Checked 'git' @('-c','core.longpaths=true','submodule','update','--init','--recursive','library/pytorch3d')
+            Invoke-Checked 'uv' @('python','install','3.12')
+            Invoke-Checked 'uv' @('venv','--seed','--python','3.12',(Join-Path $root 'build'))
+            $py = Join-Path $root 'build\Scripts\python.exe'
+            Invoke-Checked $py @('-m','pip','install','torch==2.7.1','--index-url','https://download.pytorch.org/whl/cu128')
+            Invoke-Checked $py @('-m','pip','install','setuptools','wheel','packaging','ninja','numpy','iopath','fvcore')
+            Invoke-Checked $py @('-c','import sys, torch; assert sys.version_info[:2] == (3,12); assert torch.cuda.is_available(); print(torch.__version__, torch.cuda.get_device_name(0))')
+            $roots = @($env:CUDA_HOME,$env:CUDA_PATH_V12_8,$env:CUDA_PATH,(Join-Path $env:ProgramFiles 'NVIDIA GPU Computing Toolkit\CUDA\v12.8'))
+            $cuda = $null
+            foreach ($candidate in ($roots | Where-Object { $_ } | Select-Object -Unique)) {
+              $nvcc = Join-Path $candidate 'bin\nvcc.exe'
+              if (Test-Path -LiteralPath $nvcc) {
+                $version = & $nvcc --version
+                if ($LASTEXITCODE -eq 0 -and ($version -join ' ') -match 'release 12\.8') { $cuda = $candidate; break }
+              }
+            }
+            if (-not $cuda) {
+              # 复用项目既有 NVIDIA Redistributable 下载逻辑，解压到独立目录，不安装系统 Toolkit。
+              $cuda = Join-Path $scratch 'cuda'
+              New-Item -ItemType Directory -Force $cuda | Out-Null
+              $env:SINDRE_CUDA_ROOT = $cuda
+              Invoke-Checked $py @('scripts/prepare_windows_cuda.py')
+            }
+            $env:CUDA_HOME = $cuda
+            $env:CUDA_PATH = $cuda
+            $env:PATH = (Join-Path $cuda 'bin') + ';' + $env:PATH
+            $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+            if (-not (Test-Path -LiteralPath $vswhere)) { throw 'MSVC locator missing' }
+            $vs = & $vswhere -latest -products '*' -version '[17.0,18.0)' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+            if (-not $vs) { throw 'Visual Studio 2022 x64 C++ toolchain missing' }
+            $vcvars = Join-Path $vs 'VC\Auxiliary\Build\vcvars64.bat'
+            $output = Join-Path $root 'candidate'
+            $cmd = Join-Path $root 'compile.cmd'
+            @"
+          @echo off
+          call "$vcvars"
+          if errorlevel 1 exit /b 1
+          where cl
+          if errorlevel 1 exit /b 1
+          "$py" scripts/build.py --component pytorch3d --retain-stage --output "$output" --scratch-dir "$scratch"
+          exit /b %errorlevel%
+          "@ | Set-Content -LiteralPath $cmd -Encoding ASCII
+            Invoke-Checked 'cmd.exe' @('/d','/c',$cmd)
+            $wheels = @(Get-ChildItem (Join-Path $output 'stage\pytorch3d') -Filter '*.whl')
+            if ($wheels.Count -ne 1) { throw 'Expected exactly one PyTorch3D diagnostic wheel' }
+            # 第二个全新 Python 环境只安装候选 wheel 与运行时依赖，不借用构建环境。
+            Invoke-Checked 'uv' @('venv','--seed','--python','3.12',(Join-Path $root 'verify'))
+            $verify = Join-Path $root 'verify\Scripts\python.exe'
+            Invoke-Checked $verify @('-m','pip','install','torch==2.7.1','--index-url','https://download.pytorch.org/whl/cu128')
+            Invoke-Checked $verify @('-m','pip','install',$wheels[0].FullName)
+            Invoke-Checked $verify @('-m','pip','check')
+            $smoke = Join-Path $root 'pytorch3d_cuda_smoke.py'
+            Copy-Item 'tests/pytorch3d_cuda_smoke.py' $smoke
+            Remove-Item Env:PYTHONPATH,Env:PYTHONHOME,Env:CUDA_HOME,Env:CUDA_PATH -ErrorAction SilentlyContinue
+            $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+            Push-Location $root
+            try {
+              Invoke-Checked $verify @('-I',$smoke)
+            } finally { Pop-Location }
+            $verified = Join-Path $env:GITHUB_WORKSPACE 'verified-pytorch3d-candidate'
+            New-Item -ItemType Directory -Force $verified | Out-Null
+            Copy-Item $wheels[0].FullName $verified
+            Copy-Item (Join-Path $output 'stage\manifest.json') $verified
+            Get-FileHash $wheels[0].FullName -Algorithm SHA256 | Format-List | Out-File (Join-Path $verified 'sha256.txt') -Encoding utf8
+          } finally {
+            if (Test-Path -LiteralPath $scratch) { Remove-Item -LiteralPath $scratch -Recurse -Force }
+            if (Test-Path -LiteralPath $root) { Remove-Item -LiteralPath $root -Recurse -Force }
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: verified-windows-pytorch3d-cuda-candidate
+          path: verified-pytorch3d-candidate/
+          if-no-files-found: error
+          retention-days: 7

@@ -263,11 +263,36 @@ def build_component(component, scratch, dependency_path):
         for suffix in ("cpu", "cuda"+cuda.replace(".", "")):
             if not any(p.suffix in (".so", ".dll") for p in package.glob("libbitsandbytes_"+suffix+".*")):
                 raise RuntimeError("缺少 bitsandbytes 动态库: "+suffix)
+    if name == "pytorch3d":
+        # CUDA 发行目标不允许 CPU-only/无原生扩展构建，即使编译机看不到 GPU。
+        import torch
+        from torch.utils.cpp_extension import CUDA_HOME
+        target = PLAN["release_targets"]
+        if torch.version.cuda != target["cuda"] or not CUDA_HOME:
+            raise RuntimeError("PyTorch3D 需要目标 CUDA Torch 和完整 Toolkit")
+        nvcc = Path(CUDA_HOME) / "bin" / ("nvcc.exe" if sys.platform == "win32" else "nvcc")
+        if not nvcc.is_file():
+            raise RuntimeError("PyTorch3D CUDA 编译器不存在")
+        version = subprocess.check_output([str(nvcc), "--version"], text=True)
+        if f"release {target['cuda']}," not in version:
+            raise RuntimeError("PyTorch3D Toolkit 版本与发行目标不一致")
+        env["FORCE_CUDA"] = "1"
+        env.pop("PYTORCH3D_NO_EXTENSION", None)
+        env.pop("PYTORCH3D_FORCE_NO_CUDA", None)
+        if not env.get("TORCH_CUDA_ARCH_LIST"):
+            raise RuntimeError("PyTorch3D 缺少显式 CUDA 架构")
+        print("PyTorch3D CUDA build:", torch.__version__, CUDA_HOME,
+              env["TORCH_CUDA_ARCH_LIST"], flush=True)
     run([sys.executable, "-m", "pip", "wheel", "--no-deps", "--no-build-isolation",
          "--no-cache-dir", "--no-binary", ":all:", "--wheel-dir", str(output), str(src)], env=env)
     wheels = list(output.glob("*.whl"))
     if len(wheels) != 1:
         raise RuntimeError(f"{name}: 预期单一临时构建产物")
+    if name == "pytorch3d":
+        with zipfile.ZipFile(wheels[0]) as archive:
+            if not any(p.startswith("pytorch3d/_C.") and p.endswith((".so", ".pyd"))
+                       for p in archive.namelist()):
+                raise RuntimeError("PyTorch3D wheel 缺少原生 _C 扩展")
     if name == "bitsandbytes":
         with zipfile.ZipFile(wheels[0]) as archive:
             for suffix in ("cpu", "cuda"+cuda.replace(".", "")):

@@ -266,6 +266,23 @@ def main():
     torch.testing.assert_close(x.grad, torch.ones_like(x))
     p = torch.randn(1,16,3,device="cuda")
     assert torch.allclose(knn_points(p,p,K=1).dists, torch.zeros(1,16,1,device="cuda"), atol=1e-5)
+    # KNN 通过仍不能替代光栅化；单独覆盖 SindrePy 已发现的 CUDA 调用。
+    from pytorch3d.structures import Meshes
+    from pytorch3d.renderer.mesh import rasterize_meshes
+    raster_v = torch.tensor([[-.7,-.6,1.],[.7,-.6,1.],[.05,.72,1.]],
+                            device="cuda", requires_grad=True)
+    raster_f = torch.tensor([[0,1,2]], dtype=torch.long, device="cuda")
+    pix, depth, bary, _ = rasterize_meshes(
+        Meshes([raster_v], [raster_f]), image_size=32, bin_size=8,
+        max_faces_per_bin=16, faces_per_pixel=1)
+    visible = pix >= 0
+    assert pix.is_cuda and depth.is_cuda and visible.any() and (~visible).any()
+    torch.testing.assert_close(depth[visible], torch.ones_like(depth[visible]))
+    depth[visible].sum().backward()
+    assert raster_v.grad is not None and torch.isfinite(raster_v.grad).all()
+    assert raster_v.grad[:,2].abs().sum() > 0
+    torch.cuda.synchronize()
+    print("OP PASS pytorch3d CUDA rasterization and backward", flush=True)
     q = torch.randn(1,32,2,32,device="cuda",dtype=torch.float16,requires_grad=True)
     y = flash_attn.flash_attn_func(q,q,q)
     assert torch.isfinite(y).all()
