@@ -4,6 +4,19 @@ import torch
 import sindre_ext
 
 
+PASSED_COMPONENTS = set()
+
+
+def mark_pass(component, description):
+    """同步 CUDA 后才记录函数测试成功，不接受延迟内核错误。"""
+    torch.cuda.synchronize()
+    if component in PASSED_COMPONENTS:
+        raise RuntimeError(f"Duplicate component success: {component}")
+    PASSED_COMPONENTS.add(component)
+    print(f"OP PASS {component} {description}", flush=True)
+
+
+
 def check_geometry():
     """检查重点三维扩展的真实 CUDA 运算和可微渲染。"""
     from sindre_ext import cumesh, flex_gemm, o_voxel
@@ -22,7 +35,7 @@ def check_geometry():
     normals = mesh.read_face_normals()
     torch.testing.assert_close(normals, torch.tensor([[0., 0., 1.], [0., 0., 1.]], device="cuda"))
     torch.cuda.synchronize()
-    print("OP PASS cumesh normals and edges", flush=True)
+    mark_pass("cumesh", "normals and edges")
 
     # O-Voxel 与 FlexGEMM: Morton/Hilbert 序列必须无损往返。
     coords = torch.tensor([[0, 0, 0], [1, 2, 3], [7, 4, 1], [9, 8, 7], [31, 31, 31]],
@@ -37,14 +50,14 @@ def check_geometry():
         recovered = flex_gemm.ops.serialize.decode_seq(code, shape, mode=mode)
         torch.testing.assert_close(recovered.to(torch.int32), batched)
     torch.cuda.synchronize()
-    print("OP PASS o_voxel coordinate roundtrip", flush=True)
-    print("OP PASS flex_gemm coordinate roundtrip", flush=True)
+    mark_pass("o_voxel", "coordinate roundtrip")
+    mark_pass("flex_gemm", "coordinate roundtrip")
 
     # simple_knn: 四个单位正方形顶点的三个邻点平方距离均值为 4/3。
     distances = knn.distCUDA2(vertices.contiguous())
     torch.testing.assert_close(distances, torch.full((4,), 4. / 3., device="cuda"), atol=1e-5, rtol=1e-5)
     torch.cuda.synchronize()
-    print("OP PASS simple_knn distance", flush=True)
+    mark_pass("simple_knn", "distance")
 
     # nvdiffrast: 真正执行光栅化与顶点属性插值反向传播。
     pos = torch.tensor([[[-0.8, -0.8, 0., 1.], [0.8, -0.8, 0., 1.], [0., 0.8, 0., 1.]]],
@@ -60,7 +73,7 @@ def check_geometry():
     assert attr.grad is not None and torch.isfinite(attr.grad).all() and attr.grad.abs().sum() > 0
     assert pos.grad is not None and torch.isfinite(pos.grad).all()
     torch.cuda.synchronize()
-    print("OP PASS nvdiffrast rasterize and interpolate backward", flush=True)
+    mark_pass("nvdiffrast", "rasterize and interpolate backward")
 
 
 
@@ -91,8 +104,8 @@ def check_point_cloud():
         torch.testing.assert_close(grouped, feat.detach()[indices.long()])
         grouped.sum().backward()
         torch.testing.assert_close(feat.grad, torch.tensor([[1., 1.], [1., 1.], [2., 2.], [0., 0.]], device="cuda"))
-    print("OP PASS pointops KNN, FPS and grouping backward", flush=True)
-    print("OP PASS pointops2 KNN, FPS and grouping backward", flush=True)
+    mark_pass("pointops", "KNN, FPS and grouping backward")
+    mark_pass("pointops2", "KNN, FPS and grouping backward")
 
     # 两个批次坐标重叠也不能跨批次连接；邻域计数从不足容量自动扩展。
     xyz = torch.tensor([[0., 0., 0.], [0.2, 0., 0.], [0., 0., 0.], [0.2, 0., 0.]], device="cuda")
@@ -114,7 +127,7 @@ def check_point_cloud():
         torch.ones(4, dtype=torch.int32), neighbors, start_len, 2)
     torch.testing.assert_close(cluster_offsets, torch.tensor([0, 2, 4], dtype=torch.int32))
     torch.testing.assert_close(clusters[:, 1].sort().values, torch.arange(4, dtype=torch.int32))
-    print("OP PASS pointgroup_ops batched ball query, stream and BFS", flush=True)
+    mark_pass("pointgroup_ops", "batched ball query, stream and BFS")
 
 
 def check_graph_and_acceleration():
@@ -131,14 +144,14 @@ def check_graph_and_acceleration():
     out.sum().backward()
     torch.testing.assert_close(values.grad, torch.tensor([3., 7., 7.], device="cuda"))
     torch.testing.assert_close(rhs.grad, torch.tensor([[2., 2.], [7., 7.]], device="cuda"))
-    print("OP PASS torch_sparse native matmul backward", flush=True)
+    mark_pass("torch_sparse", "native matmul backward")
 
     points = torch.tensor([[0.], [2.], [5.]], device="cuda")
     queries = torch.tensor([[0.1], [4.9]], device="cuda")
     neighbors = torch_cluster.knn(points, queries, k=1)
     torch.testing.assert_close(neighbors[:, neighbors[0].argsort()],
                                torch.tensor([[0, 1], [0, 2]], device="cuda"))
-    print("OP PASS torch_cluster native KNN", flush=True)
+    mark_pass("torch_cluster", "native KNN")
 
     pseudo = torch.tensor([[0.25], [0.75]], device="cuda")
     ks = torch.tensor([2], device="cuda", dtype=torch.long)
@@ -174,7 +187,7 @@ def check_graph_and_acceleration():
     reference_grads = torch.autograd.grad(reference.sum(), (x, w, basis_view))
     for actual_grad, reference_grad in zip(actual_grads, reference_grads):
         torch.testing.assert_close(actual_grad, reference_grad)
-    print("OP PASS torch_spline_conv forward, expanded gradients and strided inputs", flush=True)
+    mark_pass("torch_spline_conv", "forward, expanded gradients and strided inputs")
 
     from xformers import ops as xops
     from xformers.ops.fmha import flash as xf_flash
@@ -191,7 +204,7 @@ def check_graph_and_acceleration():
     torch.testing.assert_close(v.grad, torch.ones_like(v), atol=2e-3, rtol=2e-3)
     assert q.grad is not None and k.grad is not None
     assert torch.isfinite(q.grad).all() and torch.isfinite(k.grad).all()
-    print("OP PASS xformers memory-efficient attention backward", flush=True)
+    mark_pass("xformers", "memory-efficient attention backward")
 
     from bitsandbytes import functional as bnbf
     # NF4 精确表示 -1、0、1；避免将量化本身的近似误差当作构建故障。
@@ -200,7 +213,7 @@ def check_graph_and_acceleration():
     restored = bnbf.dequantize_4bit(packed, quant_state=state)
     torch.testing.assert_close(restored, original)
     torch.cuda.synchronize()
-    print("OP PASS bitsandbytes NF4 quantization roundtrip", flush=True)
+    mark_pass("bitsandbytes", "NF4 quantization roundtrip")
 
 
 
@@ -228,7 +241,7 @@ def check_remaining_components():
     gathered.sum().backward()
     torch.testing.assert_close(feat.grad, torch.tensor([[[1., 0., 2., 0.]]], device="cuda"))
     torch.cuda.synchronize()
-    print("OP PASS pointnet2_ops FPS, three_nn, gather backward", flush=True)
+    mark_pass("pointnet2_ops", "FPS, three_nn, gather backward")
 
     # 体素坐标编解码，同时覆盖坐标排列与两种编码。
     coords = torch.tensor([[0, 0, 0], [1, 2, 3], [31, 7, 9], [1023, 1023, 1023]],
@@ -239,7 +252,7 @@ def check_remaining_components():
         restored = vox2seq.decode(code, permute=[2, 0, 1], mode=mode)
         torch.testing.assert_close(restored.to(torch.int32), coords)
     torch.cuda.synchronize()
-    print("OP PASS vox2seq Morton/Hilbert roundtrip", flush=True)
+    mark_pass("vox2seq", "Morton/Hilbert roundtrip")
 
     # PyG 的融合采样加法必须执行原生 CUDA dispatch，而非 index_sort 的 Torch 回退。
     left = torch.tensor([[1., 2.], [3., 4.]], device="cuda")
@@ -250,7 +263,7 @@ def check_remaining_components():
     assert actual.is_cuda
     torch.testing.assert_close(actual, left[li] + right[ri])
     torch.cuda.synchronize()
-    print("OP PASS pyg_lib sampled_add", flush=True)
+    mark_pass("pyg_lib", "sampled_add")
 
     # Hunyuan3D 原生光栅化：前景、背景、重心坐标与常量属性插值。
     pos = torch.tensor([[[-.7, -.7, .5, 1.], [.7, -.7, .5, 1.], [0., .7, .5, 1.]]],
@@ -268,7 +281,7 @@ def check_remaining_components():
     torch.testing.assert_close(image[0][mask], torch.full_like(image[0][mask], .25),
                                atol=1e-5, rtol=1e-5)
     torch.cuda.synchronize()
-    print("OP PASS custom_rasterizer rasterize/interpolate", flush=True)
+    mark_pass("custom_rasterizer", "rasterize/interpolate")
 
     # nvdiffrec 原生变换与纯 Torch 参考值及输入梯度对照。
     points = torch.tensor([[[1., 2., 3.], [-1., 0., 2.]]], device="cuda", requires_grad=True)
@@ -281,7 +294,7 @@ def check_remaining_components():
     torch.testing.assert_close(torch.autograd.grad(actual.sum(), points)[0],
                                torch.autograd.grad(reference.sum(), points)[0])
     torch.cuda.synchronize()
-    print("OP PASS nvdiffrec xfm_points and backward", flush=True)
+    mark_pass("nvdiffrec", "xfm_points and backward")
 
     # 单个可见 Gaussian 的实际渲染及颜色梯度。
     eye = torch.eye(4, device="cuda")
@@ -308,11 +321,12 @@ def check_remaining_components():
     assert color.grad is not None and torch.isfinite(color.grad).all()
     assert (color.grad > 0).all()
     torch.cuda.synchronize()
-    print("OP PASS diff_gaussian_rasterization render and backward", flush=True)
+    mark_pass("diff_gaussian_rasterization", "render and backward")
 
 
 def main():
-    """验证内部模块归属及至少一个可微网格生成操作。"""
+    """校验统一 wheel 中每个登记组件的代表性函数。"""
+    PASSED_COMPONENTS.clear()
     if not torch.cuda.is_available():
         raise RuntimeError("必须使用真实 CUDA GPU")
     for name in ("pointops", "pointops2", "pointgroup_ops", "diso"):
@@ -346,7 +360,7 @@ def main():
     vertices.square().sum().backward()
     torch.cuda.synchronize()
     assert sdf.grad is not None and torch.isfinite(sdf.grad).all()
-    print("OP PASS diso DiffMC forward and backward", flush=True)
+    mark_pass("diso", "DiffMC forward and backward")
     # 真实 CUDA 算子：scatter、KNN、FlashAttention 与稀疏卷积。
     from sindre_ext import torch_scatter, flash_attn
     from pytorch3d.ops import knn_points
@@ -368,7 +382,7 @@ def main():
     zeros = tv.zeros([64], dtype=np.float32, device=0)
     torch.cuda.synchronize()
     np.testing.assert_array_equal(zeros.cpu().numpy(), np.zeros_like(expected))
-    print("OP PASS cumm TensorView CUDA allocation, roundtrip and zero", flush=True)
+    mark_pass("cumm", "TensorView CUDA allocation, roundtrip and zero")
     x = torch.arange(8, device="cuda", dtype=torch.float32).requires_grad_()
     idx = torch.tensor([0,0,0,0,1,1,1,1], device="cuda")
     sums = torch_scatter.scatter_add(x, idx)
@@ -376,18 +390,18 @@ def main():
     sums.sum().backward()
     torch.testing.assert_close(x.grad, torch.ones_like(x))
     torch.cuda.synchronize()
-    print("OP PASS torch_scatter scatter_add backward", flush=True)
+    mark_pass("torch_scatter", "scatter_add backward")
     p = torch.randn(1,16,3,device="cuda")
     assert torch.allclose(knn_points(p,p,K=1).dists, torch.zeros(1,16,1,device="cuda"), atol=1e-5)
     torch.cuda.synchronize()
-    print("OP PASS pytorch3d KNN", flush=True)
+    mark_pass("pytorch3d", "KNN")
     q = torch.randn(1,32,2,32,device="cuda",dtype=torch.float16,requires_grad=True)
     y = flash_attn.flash_attn_func(q,q,q)
     assert torch.isfinite(y).all()
     y.float().sum().backward()
     assert torch.isfinite(q.grad).all()
     torch.cuda.synchronize()
-    print("OP PASS flash_attn forward and backward", flush=True)
+    mark_pass("flash_attn", "forward and backward")
     features = torch.randn(2,8,device="cuda",requires_grad=True)
     indices = torch.tensor([[0,1,1,1],[0,1,1,2]], device="cuda",dtype=torch.int32)
     sparse = spconv.SparseConvTensor(features, indices, [4,4,4], 1)
@@ -397,12 +411,17 @@ def main():
     result.sum().backward()
     torch.cuda.synchronize()
     assert features.grad is not None and torch.isfinite(features.grad).all()
-    print("OP PASS spconv SubMConv3d backward", flush=True)
+    mark_pass("spconv", "SubMConv3d backward")
     check_geometry()
     check_graph_and_acceleration()
     check_point_cloud()
     check_remaining_components()
-    print("CUDA native smoke passed", flush=True)
+    expected = set(sindre_ext.get_extensions())
+    missing = expected - PASSED_COMPONENTS
+    unexpected = PASSED_COMPONENTS - expected
+    if missing or unexpected:
+        raise RuntimeError(f"Function coverage mismatch: missing={sorted(missing)}, unexpected={sorted(unexpected)}")
+    print(f"CUDA native smoke passed {len(PASSED_COMPONENTS)}/{len(expected)} components", flush=True)
 
 
 if __name__ == "__main__":
