@@ -2,9 +2,14 @@
 name: Native CUDA wheel
 on:
   push:
-    branches: ["feat/unified-cuda-extensions"]
+    branches: ["feat/unified-cuda-extensions", "feat/unified-release-storage"]
     paths: [".github/workflows/native-ci.yml", "scripts/runner_build.sh", "scripts/build.py", "library/components.json", "sindre_ext/manifest.json", "tests/native_smoke.py", "scripts/audit_cuda_arch.py"]
   workflow_dispatch:
+    inputs:
+      save_draft:
+        type: boolean
+        default: false
+        description: Save unified candidate to the draft release
 permissions:
   contents: read
 concurrency:
@@ -54,3 +59,52 @@ jobs:
             /home/elos/project/sindre_ext/wheels/runner/${{ github.run_id }}-${{ github.run_attempt }}/build-report.json
             /home/elos/project/sindre_ext/wheels/runner/${{ github.run_id }}-${{ github.run_attempt }}/pack-report.json
             /home/elos/project/sindre_ext/wheels/runner/${{ github.run_id }}-${{ github.run_attempt }}/cuda-arch-report.json
+
+      - name: Verify Linux wheel exists and architecture audit passed
+        id: candidate
+        if: always() && !cancelled() && (github.ref == 'refs/heads/feat/unified-release-storage' || inputs.save_draft == true)
+        shell: bash
+        run: |
+          root="/home/elos/project/sindre_ext/wheels/runner/$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          python3 - "$root" <<'PY'
+          import json, os, sys
+          from pathlib import Path
+          root = Path(sys.argv[1])
+          pack = json.loads((root / "pack-report.json").read_text(encoding="utf-8"))
+          audit = json.loads((root / "cuda-arch-report.json").read_text(encoding="utf-8"))
+          expected = set(json.loads(Path("sindre_ext/manifest.json").read_text(encoding="utf-8"))["extensions"])
+          assert pack["status"] == "built"
+          assert set(audit) == expected
+          assert all(x["status"] in ("covered", "partial_binary_coverage") for x in audit.values())
+          wheels = list(root.glob("sindre_ext-*.whl"))
+          assert len(wheels) == 1 and wheels[0].name == pack["wheel"] and wheels[0].stat().st_size > 0
+          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+              print("ready=true", file=out)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always() && !cancelled() && steps.candidate.outputs.ready == 'true'
+        with:
+          name: linux-unified-candidate
+          path: /home/elos/project/sindre_ext/wheels/runner/${{ github.run_id }}-${{ github.run_attempt }}/sindre_ext-*.whl
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+
+  store_draft:
+    if: always() && !cancelled() && (github.ref == 'refs/heads/feat/unified-release-storage' || inputs.save_draft == true)
+    needs: native
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: linux-unified-candidate
+          path: candidate
+      - name: Save Linux audited candidate without claiming GPU pass
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/store_unified_draft.sh linux candidate
