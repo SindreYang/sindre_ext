@@ -56,6 +56,39 @@ def get_source(component, scratch):
     return path
 
 
+def configure_pytorch3d_cuda(env):
+    """拒绝 CPU-only PyTorch3D 构建，不要求编译机器具有 GPU。"""
+    import torch
+    from torch.utils.cpp_extension import CUDA_HOME
+
+    target = PLAN["release_targets"]
+    if torch.version.cuda != target["cuda"] or not CUDA_HOME:
+        raise RuntimeError("PyTorch3D 需要目标 CUDA Torch 和完整 Toolkit")
+    nvcc = Path(CUDA_HOME) / "bin" / ("nvcc.exe" if sys.platform == "win32" else "nvcc")
+    if not nvcc.is_file():
+        raise RuntimeError("PyTorch3D CUDA 编译器不存在")
+    version = subprocess.check_output([str(nvcc), "--version"], text=True)
+    if f"release {target['cuda']}," not in version:
+        raise RuntimeError("PyTorch3D Toolkit 版本与发行目标不一致")
+    if not env.get("TORCH_CUDA_ARCH_LIST"):
+        raise RuntimeError("PyTorch3D 缺少显式 CUDA 架构")
+    env["FORCE_CUDA"] = "1"
+    env.pop("PYTORCH3D_NO_EXTENSION", None)
+    env.pop("PYTORCH3D_FORCE_NO_CUDA", None)
+    print("PyTorch3D CUDA build:", torch.__version__, CUDA_HOME,
+          env["TORCH_CUDA_ARCH_LIST"], flush=True)
+
+
+def check_pytorch3d_wheel(wheel):
+    """拒绝未包含可加载原生扩展的 PyTorch3D wheel。"""
+    from importlib.machinery import EXTENSION_SUFFIXES
+    expected = {"pytorch3d/_C" + suffix for suffix in EXTENSION_SUFFIXES}
+    with zipfile.ZipFile(wheel) as archive:
+        matches = [item for item in archive.infolist() if item.filename in expected]
+        if len(matches) != 1 or matches[0].file_size == 0:
+            raise RuntimeError("PyTorch3D wheel 缺少唯一非空原生 _C 扩展")
+
+
 def build_component(component, scratch, dependency_path):
     """调用上游构建系统，临时产物仅用于同一次统一打包。"""
     name = component["name"]
@@ -65,6 +98,8 @@ def build_component(component, scratch, dependency_path):
     env = os.environ.copy()
     env.update(component.get("env", {}))
     env["PYTHONPATH"] = os.pathsep.join(filter(None, [str(dependency_path), env.get("PYTHONPATH")]))
+    if name == "pytorch3d":
+        configure_pytorch3d_cuda(env)
     if name == "torch_spline_conv":
         # CUDA 内核以连续指针访问张量；sum().backward() 常产生 stride=0 的梯度视图。
         # 在 C++ 公共入口规范布局，连续张量不复制，避免 Python 包装遗漏 torch.ops 调用。
@@ -263,36 +298,13 @@ def build_component(component, scratch, dependency_path):
         for suffix in ("cpu", "cuda"+cuda.replace(".", "")):
             if not any(p.suffix in (".so", ".dll") for p in package.glob("libbitsandbytes_"+suffix+".*")):
                 raise RuntimeError("缺少 bitsandbytes 动态库: "+suffix)
-    if name == "pytorch3d":
-        # CUDA 发行目标不允许 CPU-only/无原生扩展构建，即使编译机看不到 GPU。
-        import torch
-        from torch.utils.cpp_extension import CUDA_HOME
-        target = PLAN["release_targets"]
-        if torch.version.cuda != target["cuda"] or not CUDA_HOME:
-            raise RuntimeError("PyTorch3D 需要目标 CUDA Torch 和完整 Toolkit")
-        nvcc = Path(CUDA_HOME) / "bin" / ("nvcc.exe" if sys.platform == "win32" else "nvcc")
-        if not nvcc.is_file():
-            raise RuntimeError("PyTorch3D CUDA 编译器不存在")
-        version = subprocess.check_output([str(nvcc), "--version"], text=True)
-        if f"release {target['cuda']}," not in version:
-            raise RuntimeError("PyTorch3D Toolkit 版本与发行目标不一致")
-        env["FORCE_CUDA"] = "1"
-        env.pop("PYTORCH3D_NO_EXTENSION", None)
-        env.pop("PYTORCH3D_FORCE_NO_CUDA", None)
-        if not env.get("TORCH_CUDA_ARCH_LIST"):
-            raise RuntimeError("PyTorch3D 缺少显式 CUDA 架构")
-        print("PyTorch3D CUDA build:", torch.__version__, CUDA_HOME,
-              env["TORCH_CUDA_ARCH_LIST"], flush=True)
     run([sys.executable, "-m", "pip", "wheel", "--no-deps", "--no-build-isolation",
          "--no-cache-dir", "--no-binary", ":all:", "--wheel-dir", str(output), str(src)], env=env)
     wheels = list(output.glob("*.whl"))
     if len(wheels) != 1:
         raise RuntimeError(f"{name}: 预期单一临时构建产物")
     if name == "pytorch3d":
-        with zipfile.ZipFile(wheels[0]) as archive:
-            if not any(p.startswith("pytorch3d/_C.") and p.endswith((".so", ".pyd"))
-                       for p in archive.namelist()):
-                raise RuntimeError("PyTorch3D wheel 缺少原生 _C 扩展")
+        check_pytorch3d_wheel(wheels[0])
     if name == "bitsandbytes":
         with zipfile.ZipFile(wheels[0]) as archive:
             for suffix in ("cpu", "cuda"+cuda.replace(".", "")):

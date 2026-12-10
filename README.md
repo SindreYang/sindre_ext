@@ -68,14 +68,14 @@ uv pip install 'sindre[full]' transformers tensorboard yapf addict einops scipy 
 
 #### Windows 扩展库
 
-> 已确认历史 `1.0.0` 中的 Windows PyTorch3D 0.7.8 wheel 在 CUDA rasterize_meshes 执行时报 `Not compiled with GPU support`。不要将其用于 GPU 渲染；新的 CUDA 构建候选必须通过独立 Windows GPU 实测后才能发布。其他历史 wheel 不因本问题自动视为失败。
+> 历史 Release 1.0.0 的 Windows PyTorch3D 0.7.8 wheel 已确认不支持 CUDA rasterize_meshes，请勿用于 GPU 渲染。新的统一包使用 PyTorch3D 0.7.9，并已在 RTX 4060（Windows）、RTX 4090 与 L40S（Linux）通过 KNN、光栅化与反向传播实测；统一包仍为 Release 草稿，尚未正式发布。
 
 ```shell
 # 注意力机制加速（只支持30系以上显卡)
 pip install https://github.com/SindreYang/sindre_ext/releases/download/1.0.0/flash_attn-2.7.4.post1-cp312-cp312-win_amd64.whl
 
 # 3D 渲染与几何处理
-# PyTorch3D: 旧 Windows wheel 暂停推荐，等待通过 GPU 验收的新版本。
+# PyTorch3D: 不再推荐历史 Windows CPU-only wheel。
 pip install https://github.com/SindreYang/sindre_ext/releases/download/1.0.0/nvdiffrast-0.3.3-cp312-cp312-win_amd64.whl
 pip install https://github.com/SindreYang/sindre_ext/releases/download/1.0.0/diff_gaussian_rasterization-0.0.0-cp312-cp312-win_amd64.whl
 pip install https://github.com/SindreYang/sindre_ext/releases/download/1.0.0/custom_rasterizer-0.1-cp312-cp312-win_amd64.whl
