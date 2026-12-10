@@ -5,6 +5,11 @@ on:
     branches: ["feat/**"]
     paths: [".github/workflows/windows-component-compile.yml", "scripts/prepare_windows_cuda.py", "scripts/prepare_windows_cuobjdump.py", "scripts/patches/windows-cuda-acceptance.patch", "scripts/build.py", "library/components.json", "library/pytorch3d", "library/flash-attention"]
   workflow_dispatch:
+    inputs:
+      save_draft:
+        type: boolean
+        default: false
+        description: Save unified candidate to the draft release
 permissions:
   contents: read
 concurrency:
@@ -198,14 +203,14 @@ jobs:
           path: ${{ runner.temp }}/unified/*.whl
           if-no-files-found: error
           compression-level: 0
-          retention-days: 3
+          retention-days: 1
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: windows-cuda-arch-audit
           path: ${{ runner.temp }}/windows-cuda-arch-report.json
           if-no-files-found: ignore
-          retention-days: 3
+          retention-days: 1
 
   clean_install:
     needs: assemble
@@ -298,9 +303,28 @@ jobs:
             $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
             Push-Location $root
             try {
-              Invoke-Checked $py @('-I','-c','import torch; assert torch.cuda.is_available() and torch.version.cuda=="12.8" and torch.__version__.startswith("2.7.1"); assert torch.cuda.get_device_capability() in {(8,6),(8,9),(12,0)}')
+              Invoke-Checked $py @('-I','-c','import torch; assert torch.cuda.is_available() and torch.version.cuda.split(chr(46)) == [str(12), str(8)] and torch.__version__.split(chr(43))[0].split(chr(46)) == [str(2), str(7), str(1)]; assert torch.cuda.get_device_capability() in {(8,6),(8,9),(12,0)}')
               Invoke-Checked $py @('-I',$smoke)
             } finally { Pop-Location }
           } finally {
             Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue
           }
+
+  store_draft:
+    if: github.ref == 'refs/heads/feat/unified-release-storage' || inputs.save_draft == true
+    needs: clean_install
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-unified-candidate
+          path: candidate
+      - name: Save Windows candidate before GPU runner becomes available
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/store_unified_draft.sh windows candidate

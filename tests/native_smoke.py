@@ -324,6 +324,50 @@ def check_remaining_components():
     mark_pass("diff_gaussian_rasterization", "render and backward")
 
 
+def check_pytorch3d():
+    from pytorch3d.ops import knn_points
+    from pytorch3d.structures import Meshes
+    from pytorch3d.renderer.mesh import rasterize_meshes
+
+    # KNN: 两个查询点的唯一最近邻和精确距离，同时检查梯度。
+    query = torch.tensor([[[0.25, 0., 0.], [1.75, 0., 0.]]],
+                         device="cuda", requires_grad=True)
+    reference = torch.tensor([[[0., 0., 0.], [2., 0., 0.]]], device="cuda")
+    result = knn_points(query, reference, K=1)
+    assert result.dists.is_cuda and result.idx.is_cuda
+    torch.testing.assert_close(result.idx, torch.tensor([[[0], [1]]], device="cuda"))
+    torch.testing.assert_close(result.dists, torch.full((1, 2, 1), 0.0625, device="cuda"))
+    result.dists.sum().backward()
+    torch.testing.assert_close(query.grad, torch.tensor([[[0.5, 0., 0.], [-0.5, 0., 0.]]], device="cuda"))
+    torch.cuda.synchronize()
+
+    # 光栅化: 对比 GPU naive、GPU coarse-to-fine 与 CPU 参考可见区域。
+    vertices = torch.tensor([[-.7, -.6, 1.], [.7, -.6, 1.], [.05, .72, 1.]],
+                            device="cuda", requires_grad=True)
+    faces = torch.tensor([[0, 1, 2]], dtype=torch.long, device="cuda")
+    mesh = Meshes([vertices], [faces])
+    cpu = rasterize_meshes(mesh.cpu(), image_size=32, bin_size=0, faces_per_pixel=1)
+    naive = rasterize_meshes(mesh, image_size=32, bin_size=0, faces_per_pixel=1)
+    binned = rasterize_meshes(mesh, image_size=32, bin_size=8, max_faces_per_bin=16,
+                              faces_per_pixel=1)
+    for result in (naive, binned):
+        pix, depth, bary, distances = result
+        assert all(x.is_cuda for x in result)
+        mask = pix >= 0
+        assert mask.any() and (~mask).any()
+        torch.testing.assert_close(pix.cpu(), cpu[0])
+        torch.testing.assert_close(depth[mask], torch.ones_like(depth[mask]))
+        torch.testing.assert_close(bary[mask].sum(-1), torch.ones_like(depth[mask]),
+                                   atol=1e-5, rtol=1e-5)
+        assert torch.isfinite(distances[mask]).all()
+    mask = binned[0] >= 0
+    binned[1][mask].sum().backward()
+    assert vertices.grad is not None and torch.isfinite(vertices.grad).all()
+    assert vertices.grad[:, 2].abs().sum() > 0
+    torch.cuda.synchronize()
+    mark_pass("pytorch3d", "KNN, naive/binned rasterization, CPU/GPU agreement and backward")
+
+
 def main():
     """校验统一 wheel 中每个登记组件的代表性函数。"""
     PASSED_COMPONENTS.clear()
@@ -363,7 +407,6 @@ def main():
     mark_pass("diso", "DiffMC forward and backward")
     # 真实 CUDA 算子：scatter、KNN、FlashAttention 与稀疏卷积。
     from sindre_ext import torch_scatter, flash_attn
-    from pytorch3d.ops import knn_points
     import spconv.pytorch as spconv
     importlib.import_module("cumm.core_cc")
     importlib.import_module("spconv.core_cc")
@@ -391,10 +434,8 @@ def main():
     torch.testing.assert_close(x.grad, torch.ones_like(x))
     torch.cuda.synchronize()
     mark_pass("torch_scatter", "scatter_add backward")
-    p = torch.randn(1,16,3,device="cuda")
-    assert torch.allclose(knn_points(p,p,K=1).dists, torch.zeros(1,16,1,device="cuda"), atol=1e-5)
-    torch.cuda.synchronize()
-    mark_pass("pytorch3d", "KNN")
+    check_pytorch3d()
+
     q = torch.randn(1,32,2,32,device="cuda",dtype=torch.float16,requires_grad=True)
     y = flash_attn.flash_attn_func(q,q,q)
     assert torch.isfinite(y).all()
