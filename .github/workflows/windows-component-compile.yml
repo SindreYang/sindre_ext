@@ -303,7 +303,7 @@ jobs:
             $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
             Push-Location $root
             try {
-              Invoke-Checked $py @('-I','-c','import torch; assert torch.cuda.is_available() and torch.version.cuda=="12.8" and torch.__version__.startswith("2.7.1"); assert torch.cuda.get_device_capability() in {(8,6),(8,9),(12,0)}')
+              Invoke-Checked $py @('-I','-c','import torch; assert torch.cuda.is_available() and torch.version.cuda.split(chr(46)) == [str(12), str(8)] and torch.__version__.split(chr(43))[0].split(chr(46)) == [str(2), str(7), str(1)]; assert torch.cuda.get_device_capability() in {(8,6),(8,9),(12,0)}')
               Invoke-Checked $py @('-I',$smoke)
             } finally { Pop-Location }
           } finally {
